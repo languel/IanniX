@@ -2,18 +2,62 @@
 
 The web app lives alongside the native application. Its reference is the local macOS branch at de20215, including the three-voice MIDI example, channel mixer, speaker toggle and rewind on score change. This branch is experimental.
 
-Use Node 22.22 or later. From this directory run `npm ci`, then `npm run dev -- --host 127.0.0.1`. Open the printed URL in a desktop browser. Three.js selects WebGPU when available. Add `?webgl` to force WebGL 2. Run `npm test` for the score, transport and local protocol tests. Run `npm run build` and `npm run preview -- --host 127.0.0.1` for a production build with the local bridge.
+## Run locally
+
+Use Node 22.22 or later. From the repository root run
+
+```sh
+cd web
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open the printed URL in a desktop browser. Three.js selects WebGPU when available. Append `?webgl` to force WebGL 2. The active renderer appears beside the frame rate.
+
+From `web/`, run `npm test` for the automated suite. For a production preview with the local bridge, run `npm run build` followed by `npm run preview -- --host 127.0.0.1`.
+
+## Try a score
+
+Open **Files → Examples → Fractals** and press Space. The blue trigger rings scale with the grid. Open **Glyphs** to see the transport reset and the readers follow the letter outlines. The examples are also useful starting points for editing. Save a local copy before experimenting.
 
 ## Workflows
 
 - Files opens original scores from the repository's Examples folder. Open a score or a folder, or drop files onto the window. Cmd+S saves to this browser and origin, including local image assets. Cmd+Shift+S saves a copy. Use / in a name for nested folders. Download exports a .iannix file with GUI commands and mixer settings. Keep referenced image files alongside it. Keep original scores backed up during testing.
 - Space starts and pauses. Home rewinds. Edit the clock to seek. Use the speaker for local General MIDI and Config → Audio for the mixer. MIDI devices are opt-in.
-- Draw on the flat score. Shift adds to a selection. Drag points, duplicate with Cmd+D or use Objects to select a group. Import SVG as editable curves and images as textures. Edit score parameters, colors, textures and object properties in Infos. Open Code from the sidebar or toolbar and run the script with Cmd+Enter. Choose the orange-marked tools to attach a cursor or the green tools to create a standalone curve. Click corners for straight segments. Click or drag for smooth curves. Double-click, press Enter or Esc, click the active tool again, or use the checkmark to finish. Click the first point to close a loop. Backspace removes the last point. The X discards the draft. Equation inserts the native damped wave at the origin and opens its parameters. The dashed selection buttons control playback isolation and which object types the canvas and Cmd+A can select. Snap X and Snap Y work independently. Select a curve and use the cursor plus button to add another cursor. Drag the background to pan, right drag to rotate, scroll to zoom, press F to frame the selection or whole score and use Cmd+0 to reset.
+
+### Draw and edit
+
+Draw in the flat view. Press Cmd+0 to reset a rotated view. **Orange reader marks** indicate tools that attach a cursor. **Green tools** create standalone curves. To attach a reader later, select a curve and click the cursor with a plus sign.
+
+| Action | Control |
+| --- | --- |
+| Draw straight segments | Click successive corners |
+| Draw a smooth curve | Drag freehand or click successive points |
+| Finish an open curve | Double-click, press Enter or Esc, click the active tool again, or use the checkmark |
+| Close a loop | Click the first point |
+| Correct a draft | Backspace removes the last point. The X discards the entire draft |
+| Add a mathematical curve | Equation inserts a damped wave at the origin and opens its parameters in Infos |
+| Change selection | Shift-click to extend, Shift-drag to select a region, or choose a group in Objects |
+| Edit geometry | Drag a point or use Infos. Cmd+D duplicates the selection |
+| Navigate | Drag the background to pan, right-drag to rotate, scroll to zoom, or press F to frame the selection or score |
+
+The dashed toolbar controls isolate playback and filter which object types the canvas and Cmd+A can select. These filters also appear in Objects. Snap X, Snap Y and object labels can be changed from the toolbar or Infos. Files imports SVG paths as editable curves and images as textures.
+
+### Edit scripts
+
+Open **Code** from the sidebar or the top code button. Drag the sidebar divider or expand the editor to give the script more room. Switching tabs keeps your draft. Use **Run** or Cmd+Enter to apply it, then save the score. Saving the score alone does not apply a script draft. **Revert script** discards unapplied edits.
+
+### Connect devices and share output
+
 - Config → OSC connects to a local, opt-in UDP bridge using the native aliases. Set the output port and optionally enable input before connecting. Only localhost endpoints are supported. A score cannot pick the destination host or enable the bridge.
 - Config → Ports adds UDP text, TCP XML or little-endian float32, HTTP with WebSocket input on the same port, and Web Serial. Start the listener explicitly. Enable Run incoming commands only for trusted sources. Scripts with an incoming-message callback can still see packets when that checkbox is off. All network endpoints are on 127.0.0.1. Connecting hardware requires a browser with the relevant device API and user permission.
 - Cmd+P toggles the performance window. Move it onto a projector and double-click the video for fullscreen. Space and Home also work from that window. Cmd+Shift+P or Config → Video → Snapshot saves a PNG at the requested scale. Snapshot dimensions are capped at 8192 pixels per side and 32 megapixels.
 - Config → Video can open a clean output window or publish the canvas via WebRTC. Copy the local URL into another browser tab on this computer. Alternatively paste it under Video in and select Receive. Use `setTexture <id> syphon` on a trigger to use the incoming stream. Choose source requests a screen or window through the browser’s picker. Screen sharing is never automatic.
 - Static hosting supports the score app. The network bridges and WebRTC signaling require the local Node server. No cloud service, remote STUN server or native app is required.
+
+## Cursor motion
+
+Smooth curves and explicit Bézier segments use the cubic derivative for cursor direction. Ellipses and equations interpolate directions from neighboring samples. Straight segments keep their sharp turns. The renderer samples playback at the display frame timestamp while the worker clock advances score events. This keeps cursor orientation independent of the previous frame when seeking or reversing playback.
 
 ## Score scale and type
 
@@ -30,7 +74,7 @@ Arial text in the bundled Glyphs example uses local Arimo outlines (SIL OFL, see
 
 ## Verification and remaining differences
 
-The browser smoke test opened each of the 21 bundled examples at zero and started the transport in WebGPU. Selected scenes were also exercised in WebGL 2. The tests cover loading, selected geometry and message values, three-voice crossings, VM isolation, export and reload, and local network round trips. These checks do not establish identical geometry, event traces, timing or sound.
+The browser smoke test opened each of the 21 bundled examples at zero and started the transport in WebGPU. Selected scenes were also exercised in WebGL 2. The tests cover per-example object counts and cursor paths, smooth turns at simulated 60 fps, loop seams, reverse playback, drawing, selected geometry and message values, three-voice crossings, VM isolation, export and reload, and local network round trips. These checks do not establish identical geometry, event traces, timing or sound.
 
 | Area | Working in this build | Remaining differences or unverified behavior |
 | --- | --- | --- |

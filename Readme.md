@@ -3,8 +3,14 @@ About IanniX
 This is a personal fork of the original [IanniX](https://github.com/buzzinglight/IanniX) project, a graphical real-time open-source sequencer for digital art.  
 IanniX is a graphical open-source sequencer, based on Iannis Xenakis works, for digital art. IanniX syncs via Open Sound Control (OSC) events and curves to your real-time environment.
 
-Getting started
-===============
+Three.js browser edition
+========================
+The experimental `codex/threejs-port` branch includes a [browser editor](web/README.md) alongside the native app. It uses WebGPU or WebGL 2 and offers local WebRTC video sharing in place of Syphon.
+
+With Node 22.22 or later, run `cd web`, `npm ci`, then `npm run dev -- --host 127.0.0.1`. Open the printed URL and choose **Files → Examples**. See the [web guide](web/README.md) for drawing tools, the Code panel, local connections and known differences from desktop IanniX.
+
+Getting started on macOS
+========================
 1. Download the latest `IanniX-…-macOS-arm64.dmg` from the [releases page](https://github.com/languel/IanniX/releases)
 2. Open the DMG and drag **IanniX** into **Applications**
 3. Launch it and open a score from **FILES → Examples** in the Inspector panel — press play
@@ -15,6 +21,7 @@ That's it — no extra installs needed. To send/receive OSC, MIDI, or Syphon vid
 > ⚠️ **Platform support:** this fork is developed and tested **only on Apple Silicon Macs** (arm64, recent macOS). The changes are not intentionally platform-specific, but Windows, Linux, and Intel Macs are untested here and may have regressed — use [upstream](https://github.com/buzzinglight/IanniX) for those platforms.
 
 ## Branches
+- `codex/threejs-port` — experimental browser edition in `web/`
 - `main` — stable; releases are built from here
 - `dev-macos-arm64` — ongoing work (Apple Silicon focus)
 - `pr/*` — single-topic branches based on upstream `master`, intended for upstream pull requests
