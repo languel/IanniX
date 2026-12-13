@@ -65,7 +65,7 @@ class IanniX : public ApplicationCurrent, public NxObjectDispatchProperty, publi
     Q_OBJECT
 
 private:
-    QSettings *iniSettings, *globalSettings;
+    QSettings *iniSettings;
 public:
     explicit IanniX(const QString &_projectToLoad = "", QObject *parent = 0);
     void readyToStart();
@@ -197,14 +197,9 @@ private:
     QString waitForMessageValue;
     bool waitingForMessageValue;
     QIcon iconAppPlay, iconAppPause;
-private:
-    QString updateAnonymousId;
-    QNetworkAccessManager *updateManager;
-private slots:
+    void checkForUpdates();
     void checkForUpdatesFinished(QNetworkReply*);
 public:
-    bool forceUpdate, forbidUpdate;
-    void checkForUpdates();
     const QString serialize() const;
 public slots:
     void forceGoto(qreal, bool midiSync = true);

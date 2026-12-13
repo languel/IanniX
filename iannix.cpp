@@ -22,7 +22,8 @@
 */
 
 #include "iannix.h"
-#include <QRandomGenerator>
+#include "misc/releaseupdate.h"
+#include <QJsonDocument>
 
 IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     ApplicationCurrent(parent) {
@@ -48,14 +49,9 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     Application::renderFont.setPixelSize(20);
 
 
-    //Updates
-    forceUpdate  = false;
-    forbidUpdate = !projectToLoad.isEmpty();
-
     //Default values
     setCurrentDocument(0);
     iniSettings        = 0;
-    updateManager      = 0;
     isGroupSoloActive  = false;
     isObjectSoloActive = false;
     waitingForMessageValue = false;
@@ -163,14 +159,6 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     NxDocument::restoreDefaults();
 
 
-    //Global settings creation if needed
-    globalSettings = new QSettings();
-    if((globalSettings) && (!globalSettings->childKeys().contains("id"))) {
-        updateAnonymousId = QString::number(QRandomGenerator::global()->generate());
-        globalSettings->setValue("id", updateAnonymousId);
-        globalSettings->setValue("updatePeriod", 1);
-        globalSettings->setValue("lastUpdate",   QDate(2000, 01, 01).startOfDay());
-    }
     //Local settings creation if needed
     QString settingsFilename = Application::pathDocuments.absoluteFilePath() + "/Settings.ini";
     if(!QFile(settingsFilename).exists()) {
@@ -214,17 +202,6 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     }
     Render::colors->update();
 
-    //Update management
-    if((globalSettings) && (globalSettings->childKeys().contains("id"))) {
-        QDateTime updateLastDate  = globalSettings->value("lastUpdate")  .toDateTime();
-        quint16   updatePeriod    = globalSettings->value("updatePeriod").toUInt();
-        updateAnonymousId         = globalSettings->value("id")          .toString();
-        qDebug("Last update : %s (should update each %d day(s))", qPrintable(updateLastDate.toString("dd/MM/yyyy hh:mm:ss")), updatePeriod);
-
-        if((!forbidUpdate) && ((updateLastDate.daysTo(QDateTime::currentDateTime()) >= updatePeriod) || (forceUpdate)))
-            checkForUpdates();
-    }
-
     //Apply specials settings
     ((NxTrigger*)MessageManager::transportObject)->setMessagePatterns("1," + Application::defaultMessageTransport);
     ((NxTrigger*)MessageManager::syncObject)     ->setMessagePatterns("1," + Application::defaultMessageSync);
@@ -257,6 +234,10 @@ void IanniX::readyToStart() {
         render->startRenderTimer();
 
         Application::splash->close();
+
+        // Skip update prompts when launching a score directly.
+        if (projectToLoad.isEmpty())
+            checkForUpdates();
     }
 }
 
@@ -492,28 +473,44 @@ void IanniX::timerTrig(void *object, bool force) {
 
 
 void IanniX::checkForUpdates() {
-    updateManager = new QNetworkAccessManager(this);
-    connect(updateManager, SIGNAL(finished(QNetworkReply*)), SLOT(checkForUpdatesFinished(QNetworkReply*)));
-    QString url = "http://www.iannix.org/download/updates.php?id=" + updateAnonymousId + "&package=" + (QCoreApplication::applicationName() + "__" + QCoreApplication::applicationVersion()).toLower().replace(" ", "_").replace(".", "_");
-    qDebug("Checking for updates %s", qPrintable(url));
-    updateManager->get(QNetworkRequest(QUrl(url, QUrl::TolerantMode)));
+    QSettings settings;
+    const auto last = settings.value("lastUpdate").toDateTime();
+    const auto period = settings.value("updatePeriod", 1).toUInt();
+    if (last.isValid() && last.daysTo(QDateTime::currentDateTime()) < period)
+        return;
+
+    auto *manager = new QNetworkAccessManager(this);
+    connect(manager, &QNetworkAccessManager::finished, this, &IanniX::checkForUpdatesFinished);
+    connect(manager, &QNetworkAccessManager::finished, manager, &QObject::deleteLater);
+    QNetworkRequest request(QUrl("https://api.github.com/repos/languel/IanniX/releases/latest"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, "IanniX/" + QCoreApplication::applicationVersion());
+    request.setTransferTimeout(10000);
+    manager->get(request);
 }
+
 void IanniX::checkForUpdatesFinished(QNetworkReply *reply) {
-    if(reply->error() != QNetworkReply::NoError)
-        qDebug("Network error. %s", qPrintable(reply->errorString()));
-    else {
-        if(globalSettings)
-            globalSettings->setValue("lastUpdate", QDateTime::currentDateTime());
-        QString info = reply->readAll().trimmed();
-        if((info.length() > 0) || (forceUpdate)) {
-            int rep = (new UiMessageBox())->display(tr("IanniX Update Center"), tr("A new version of IanniX is available"), info, tr("Would you like to update IanniX with the new version ?"), QPixmap(":/infos/res_info_update.png"), QDialogButtonBox::Yes | QDialogButtonBox::No);
-            if(rep)
-                QDesktopServices::openUrl(QUrl("http://www.iannix.org/", QUrl::TolerantMode));
-        }
-    }
+    if (reply->error() != QNetworkReply::NoError ||
+        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200)
+        return;
+
+    const auto release = QJsonDocument::fromJson(reply->readAll()).object();
+    if (release.value("tag_name").toString().isEmpty())
+        return;
+
+    QSettings().setValue("lastUpdate", QDateTime::currentDateTime());
+    const auto version = ReleaseUpdate::newerVersion(release, QCoreApplication::applicationVersion());
+    if (version.isEmpty() || schedulerActivity == SchedulerOn)
+        return;
+
+    QMessageBox prompt(QMessageBox::Information, tr("IanniX Update Center"),
+                       tr("IanniX %1 is available").arg(version),
+                       QMessageBox::Yes | QMessageBox::No, view);
+    prompt.setInformativeText(tr("You’re running %1. Open the Apple Silicon release on GitHub?")
+                              .arg(QCoreApplication::applicationVersion()));
+    prompt.setDefaultButton(QMessageBox::No);
+    if (prompt.exec() == QMessageBox::Yes)
+        QDesktopServices::openUrl(ReleaseUpdate::releasePage(version));
 }
-
-
 
 void IanniX::actionPlayPause() {
     if(Transport::timerOk) {

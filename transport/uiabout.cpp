@@ -29,7 +29,7 @@ UiAbout::UiAbout(QWidget *parent) :
     QWidget(parent),
     ui(new Ui::UiAbout) {
     ui->setupUi(this);
-    ui->version->setText(tr("version") + " " + QCoreApplication::applicationVersion() + " " + tr("beta"));
+    ui->version->setText(tr("Version %1").arg(QCoreApplication::applicationVersion()));
     QRect screen = this->screen()->availableGeometry();
     move(screen.center() - rect().center());
 }
@@ -43,6 +43,7 @@ void UiAbout::changeEvent(QEvent *e) {
     switch (e->type()) {
     case QEvent::LanguageChange:
         ui->retranslateUi(this);
+        ui->version->setText(tr("Version %1").arg(QCoreApplication::applicationVersion()));
         break;
     default:
         break;
