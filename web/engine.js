@@ -3,6 +3,9 @@ import { schedule, phase } from './motion.js'
 export { crossings } from './motion.js'
 import { Vector3, CubicBezierCurve3 } from 'three/webgpu'
 export const vec = ([x = 0, y = 0, z = 0]) => new Vector3(x, y, z)
+// Keep derivative data with the sampled path. Rebuilding geometry invalidates
+// it automatically, and document snapshots only need the authored points.
+const spans = new WeakMap()
 function path(o) {
   const origin = vec(o.pos)
   if (o.ellipse) {
@@ -11,33 +14,76 @@ function path(o) {
       new Vector3(x * Math.cos((i * Math.PI) / 128), y * Math.sin((i * Math.PI) / 128), 0).add(origin),
     )
   }
-  let points = o.points.filter(Boolean).map((p) => vec(p).add(origin))
-  if (o.smooth && points.length > 2) {
-    const handles = smoothHandles(points.map((p) => p.toArray())).map(vec)
-    points = points.flatMap((p, i) => {
-      if (!i) return [p]
-      const prev = points[i - 1]
-      return new CubicBezierCurve3(prev, prev.clone().add(handles[i - 1]), p.clone().sub(handles[i]), p)
-        .getPoints(16)
-        .slice(1)
-    })
-  } else if (o.points.some((p) => p.length >= 7)) {
-    points = points.flatMap((p, i) => {
-      const a = o.points[i],
-        prev = points[i - 1]
-      if (!i || a.length < 7) return [p]
-      const controls = a.length >= 9 ? [a.slice(3, 6), a.slice(6)] : [a.slice(3, 5), a.slice(5)]
-      return new CubicBezierCurve3(
-        prev,
-        prev.clone().add(vec(controls[0])),
-        p.clone().add(vec(controls[1])),
-        p,
-      )
-        .getPoints(24)
-        .slice(1)
-    })
+  const knots = o.points.filter(Boolean)
+  const points = knots.map((p) => vec(p).add(origin))
+  const smooth = o.smooth && points.length > 2
+  if (!smooth && !knots.some((p) => p.length >= 7)) return points
+  const handles = smooth ? smoothHandles(points.map((p) => p.toArray())).map(vec) : null
+  const samples = [points[0]],
+    segments = []
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i],
+      p = knots[i]
+    if (!handles && p.length < 7) {
+      samples.push(b)
+      continue
+    }
+    const first = handles ? handles[i - 1] : vec(p.slice(3, p.length >= 9 ? 6 : 5))
+    const last = handles ? handles[i].clone().negate() : vec(p.slice(p.length >= 9 ? 6 : 5))
+    const cubic = new CubicBezierCurve3(a, a.clone().add(first), b.clone().add(last), b)
+    const steps = smooth ? 16 : 24
+    const span = {
+      start: samples.length - 1,
+      steps,
+      first,
+      middle: cubic.v2.clone().sub(cubic.v1),
+      last: last.negate(),
+    }
+    for (let j = 1; j <= steps; j++) {
+      segments[samples.length] = span
+      samples.push(cubic.getPoint(j / steps))
+    }
   }
-  return points
+  spans.set(samples, segments)
+  return samples
+}
+
+// Use the derivative of the original cubic, not the heading of its display
+// segment. For sampled equations and ellipses interpolate centered differences
+// at adjacent samples. Authored straight segments keep their sharp corners.
+function direction(curve, i, u) {
+  const path = curve.path
+  const segment = () =>
+    path[i]
+      .clone()
+      .sub(path[i - 1])
+      .normalize()
+  const span = spans.get(path)?.[i]
+  if (span) {
+    const t = (i - 1 + u - span.start) / span.steps
+    const v = span.first
+      .clone()
+      .multiplyScalar((1 - t) ** 2)
+      .addScaledVector(span.middle, 2 * t * (1 - t))
+      .addScaledVector(span.last, t * t)
+    if (curve.scale < 0) v.negate()
+    if (curve.resize) {
+      v.x *= curve.resize[0] / curve.baseSize[0]
+      v.y *= curve.resize[1] / curve.baseSize[1]
+    }
+    return v.lengthSq() ? v.normalize() : segment()
+  }
+  if (!curve.ellipse && !curve.equation) return segment()
+  const last = path.length - 1
+  const closed = last > 2 && path[0].distanceToSquared(path[last]) < 1e-16
+  function heading(j) {
+    const before = path[j - 1] ?? (closed ? path[last - 1] : path[j])
+    const after = path[j + 1] ?? (closed ? path[1] : path[j])
+    return after.clone().sub(before)
+  }
+  const v = heading(i - 1).lerp(heading(i), u)
+  return v.lengthSq() ? v.normalize() : segment()
 }
 export function prepare(score) {
   const list = [...score.objects.values()]
@@ -151,10 +197,11 @@ export function position(c, time) {
   }
   const a = curve.path[i - 1],
     b = curve.path[i]
-  const point = a.clone().lerp(b, (d - curve.dist[i - 1]) / (curve.dist[i] - curve.dist[i - 1] || 1))
-  const normal = new Vector3(a.y - b.y, b.x - a.x, 0).normalize()
+  const u = (d - curve.dist[i - 1]) / (curve.dist[i] - curve.dist[i - 1] || 1)
+  const point = a.clone().lerp(b, u)
+  const tangent = direction(curve, i, u)
+  const normal = new Vector3(-tangent.y, tangent.x, 0).normalize()
   if (!normal.lengthSq()) normal.y = 1
-  const tangent = b.clone().sub(a).normalize()
   const binormal = tangent.clone().cross(normal).normalize()
   return { point, normal, tangent, binormal, ...state }
 }

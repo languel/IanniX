@@ -1,6 +1,6 @@
 import { ready } from './typeface.js'
 import { change, record } from './changes.js'
-import { format } from './timing.js'
+import { format, frameTime } from './timing.js'
 import { library } from './library.js'
 import { inspector } from './inspector.js'
 import { interaction } from './interaction.js'
@@ -73,6 +73,7 @@ let clean,
 let time = 0,
   playing = false,
   previous = 0,
+  started = 0,
   frames = 0,
   epoch = 0
 const history = [],
@@ -107,14 +108,14 @@ function seek(t) {
   audio.panic()
   messages.reset()
   for (const o of score?.triggers ?? []) o.flash = 0
-  previous = performance.now()
+  started = previous = performance.now()
 }
 function play(on) {
   if (playing !== on) messages.transport(on ? 'play' : 'stop', time, format(time))
   playing = on
   clock.postMessage(on)
   ports.flush()
-  previous = performance.now()
+  started = previous = performance.now()
   icon(playButton, on ? Pause : Play)
   playButton.title = on ? 'Pause' : 'Play'
   playButton.setAttribute('aria-label', playButton.title)
@@ -289,12 +290,14 @@ const messages = new Messages((url, args, at, names) => {
 let lastLog = 0
 const clock = new Worker(new URL('./clock.js', import.meta.url), { type: 'module' })
 let geometryChanged = false
+function playbackRate() {
+  return Math.min(100, Math.max(0, Number($('rate').value)))
+}
 clock.onmessage = () => {
   clock.postMessage('ack')
   if (!score || !playing) return
   const now = performance.now()
-  const delta =
-    (Math.max(0, now - previous) * Math.min(100, Math.max(0, Number($('rate').value)))) / 1000
+  const delta = (Math.max(0, now - previous) * playbackRate()) / 1000
   previous = now
   try {
     if (delta && messages.advance(time, time + delta, solo.classList.contains('on'), selection))
@@ -313,8 +316,9 @@ function tick(now) {
       geometryChanged = false
     }
     ports.flush()
-    render.draw(time)
-    interactions.draw(score, time)
+    const displayTime = playing ? frameTime(time, previous, now, playbackRate(), started) : time
+    render.draw(displayTime)
+    interactions.draw(score, displayTime)
     if (document.activeElement !== $('clock')) $('clock').value = format(time)
     if ($('timer').open) $('timerValue').textContent = format(time)
     $('zoom').textContent = Number(score.view.zoom.toFixed(1)) + '%'

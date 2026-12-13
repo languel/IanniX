@@ -8,3 +8,9 @@ export function format(t) {
     String(n % 1000).padStart(3, '0')
   )
 }
+
+// A worker tick may arrive just before or after the frame timestamp.
+// Project from its transport anchor without advancing the event clock.
+export function frameTime(time, previous, now, rate, started) {
+  return Math.max(0, time + ((Math.max(started, now) - previous) * rate) / 1000)
+}
