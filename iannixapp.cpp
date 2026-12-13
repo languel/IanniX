@@ -38,8 +38,7 @@ int main(int argc, char *argv[]) {
 
     IanniXApp iannixApp(argc, argv);
 
-#ifdef QT5
-    qApp->setAttribute(Qt::AA_UseHighDpiPixmaps);
+#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
     qApp->setAttribute(Qt::AA_ShareOpenGLContexts);
 #endif
 
@@ -110,9 +109,9 @@ void IanniXApp::launch(int &argc, char **argv) {
         Application::pathApplication = QFileInfo(Application::pathApplication.absoluteFilePath().remove("-build"));
 
 #ifdef Q_OS_MAC
-    Application::pathExamples = pathApplicationDirM.absolutePath() + "/Resources/Examples";
-    Application::pathTools    = pathApplicationDirM.absolutePath() + "/Resources/Tools";
-    Application::pathPatches  = pathApplicationDirM.absolutePath() + "/Resources/Patches";
+    Application::pathExamples = QFileInfo(pathApplicationDirM.absolutePath() + "/Resources/Examples");
+    Application::pathTools    = QFileInfo(pathApplicationDirM.absolutePath() + "/Resources/Tools");
+    Application::pathPatches  = QFileInfo(pathApplicationDirM.absolutePath() + "/Resources/Patches");
 #else
     Application::pathExamples = Application::pathApplication.absoluteFilePath() + "/Examples";
     Application::pathTools    = Application::pathApplication.absoluteFilePath() + "/Tools";
@@ -164,20 +163,19 @@ void IanniXApp::launch(int &argc, char **argv) {
     }
 
     //Add font
-    if(QFontDatabase::addApplicationFont(Application::pathTools.absoluteFilePath() + "/Museo.ttf"))
+    if(QFontDatabase::addApplicationFont(Application::pathTools.absoluteFilePath() + "/Museo.ttf") < 0)
         qDebug("Loading IanniX font failed : %s", qPrintable(Application::pathTools.absoluteFilePath() + "/Museo.ttf"));
     //List of fonts
     if(false) {
         qDebug("[FONTS]");
-        QFontDatabase fontDb;
-        QStringList fontList = fontDb.families();
+        QStringList fontList = QFontDatabase::families();
         foreach(const QString &font, fontList) {
             qDebug("\tFamille : %s", qPrintable(font));
             if(true) {
                 qDebug("\t\tFont : %s", qPrintable(font));
-                QStringList styleList = fontDb.styles(font);
+                QStringList styleList = QFontDatabase::styles(font);
                 foreach(const QString &style, styleList) {
-                    int weight = fontDb.weight(font, style);
+                    int weight = QFontDatabase::weight(font, style);
                     qDebug("\t\t\t > Style / Graisse %s %d", qPrintable(style), weight);
                 }
             }

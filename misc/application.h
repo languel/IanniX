@@ -29,7 +29,7 @@
 #include <QVariant>
 #include <QMainWindow>
 #include <QPixmap>
-#ifdef QT5
+#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
 #include <QStandardPaths>
 #include <QUrlQuery>
 #include <QSurfaceFormat>
@@ -83,7 +83,7 @@ public slots:
     virtual void executeAsScript(const QString &script) = 0;
 };
 
-#ifdef QT5
+#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
 #define USE_OPENGLWIDGET
 //#define USE_GLWIDGET
 #else
@@ -94,7 +94,7 @@ public slots:
 enum EditingMode { EditingModeFree, EditingModePoint, EditingModeTriggers, EditingModeCircle };
 
 #ifdef USE_GLWIDGET
-class Render : public QGLWidget {
+class Render : public QOpenGLWidget {
 public:
     explicit Render(QWidget *parent = 0, void *share = 0);
     virtual void renderText(qreal x, qreal y, qreal z, const QString &text, const QFont &font, bool billboarded) = 0;

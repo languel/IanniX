@@ -97,8 +97,8 @@ namespace mu
     m_pFactoryData    = a_Reader.m_pFactoryData;
     m_iBrackets       = a_Reader.m_iBrackets;
     m_cArgSep         = a_Reader.m_cArgSep;
-	m_fZero           = a_Reader.m_fZero;
-	m_lastTok         = a_Reader.m_lastTok;
+    m_fZero           = a_Reader.m_fZero;
+    m_lastTok         = a_Reader.m_lastTok;
   }
 
   //---------------------------------------------------------------------------
@@ -147,7 +147,7 @@ namespace mu
   */
   ParserTokenReader* ParserTokenReader::Clone(ParserBase *a_pParent) const
   {
-    std::auto_ptr<ParserTokenReader> ptr(new ParserTokenReader(*this));
+    std::unique_ptr<ParserTokenReader> ptr(new ParserTokenReader(*this));
     ptr->SetParent(a_pParent);
     return ptr.release();
   }
@@ -425,9 +425,9 @@ namespace mu
               m_iSynFlags  = noBC | noOPT | noARG_SEP | noPOSTOP | noASSIGN | noIF | noELSE | noEND;
               break;
 
-		    case cmBO:
+            case cmBO:
               if (m_iSynFlags & noBO)
-	              Error(ecUNEXPECTED_PARENS, m_iPos, pOprtDef[i]);
+                  Error(ecUNEXPECTED_PARENS, m_iPos, pOprtDef[i]);
 
               if (m_lastTok.GetCode()==cmFUNC)
                 m_iSynFlags = noOPT | noEND | noARG_SEP | noPOSTOP | noASSIGN | noIF | noELSE;
@@ -437,7 +437,7 @@ namespace mu
               ++m_iBrackets;
               break;
 
-		    case cmBC:
+            case cmBC:
               if (m_iSynFlags & noBC)
                 Error(ecUNEXPECTED_PARENS, m_iPos, pOprtDef[i]);
 
@@ -461,14 +461,14 @@ namespace mu
               m_iSynFlags = noBC | noPOSTOP | noEND | noOPT | noIF | noELSE;
               break;
 
-		    default:      // The operator is listed in c_DefaultOprt, but not here. This is a bad thing...
+            default:      // The operator is listed in c_DefaultOprt, but not here. This is a bad thing...
               Error(ecINTERNAL_ERROR);
         } // switch operator id
 
         m_iPos += (int)len;
         a_Tok.Set( (ECmdCode)i, pOprtDef[i] );
         return true;
-	    } // if operator string found
+        } // if operator string found
     } // end of for all operator strings
 
     return false;
@@ -702,7 +702,7 @@ namespace mu
         continue;
 
       a_Tok.Set(it->second, sTok);
-  	  m_iPos += (int)it->first.length();
+      m_iPos += (int)it->first.length();
 
       m_iSynFlags = noVAL | noVAR | noFUN | noBO | noPOSTOP | noSTR | noASSIGN;
       return true;
@@ -773,7 +773,7 @@ namespace mu
   //---------------------------------------------------------------------------
   /** \brief Check wheter a token at a given position is a variable token.
       \param a_Tok [out] If a variable token has been found it will be placed here.
-	    \return true if a variable token has been found.
+        \return true if a variable token has been found.
   */
   bool ParserTokenReader::IsVarTok(token_type &a_Tok)
   {
@@ -838,7 +838,7 @@ namespace mu
   /** \brief Check wheter a token at a given position is an undefined variable.
 
       \param a_Tok [out] If a variable tom_pParser->m_vStringBufken has been found it will be placed here.
-	    \return true if a variable token has been found.
+        \return true if a variable token has been found.
       \throw nothrow
   */
   bool ParserTokenReader::IsUndefVarTok(token_type &a_Tok)
@@ -889,7 +889,7 @@ namespace mu
   //---------------------------------------------------------------------------
   /** \brief Check wheter a token at a given position is a string.
       \param a_Tok [out] If a variable token has been found it will be placed here.
-  	  \return true if a string token has been found.
+      \return true if a string token has been found.
       \sa IsOprt, IsFunTok, IsStrFunTok, IsValTok, IsVarTok, IsEOF, IsInfixOpTok, IsPostOpTok
       \throw nothrow
   */
@@ -917,10 +917,10 @@ namespace mu
     if (m_iSynFlags & noSTR)
       Error(ecUNEXPECTED_STR, m_iPos, strTok);
 
-		m_pParser->m_vStringBuf.push_back(strTok); // Store string in internal buffer
+        m_pParser->m_vStringBuf.push_back(strTok); // Store string in internal buffer
     a_Tok.SetString(strTok, m_pParser->m_vStringBuf.size());
 
-    m_iPos += (int)strTok.length() + 2 + (int)iSkip;  // +2 wg Anführungszeichen; +iSkip für entfernte escape zeichen
+    m_iPos += (int)strTok.length() + 2 + (int)iSkip;  // +2 wg Anfï¿½hrungszeichen; +iSkip fï¿½r entfernte escape zeichen
     m_iSynFlags = noANY ^ ( noARG_SEP | noBC | noOPT | noEND );
 
     return true;

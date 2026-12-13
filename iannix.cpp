@@ -22,6 +22,7 @@
 */
 
 #include "iannix.h"
+#include <QRandomGenerator>
 
 IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     ApplicationCurrent(parent) {
@@ -34,7 +35,7 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     NxObject::widgetIconSoloOff   = QIcon(":gui/res_icon_check_solo_off.png");
     NxObject::widgetIconSoloOn    = QIcon(":gui/res_icon_check_solo_on.png");
 
-#ifdef QT5
+#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
     OpenGlDrawing::dpi = QWindow().devicePixelRatio();
 #endif
     Render::textures   = new UiTextureItems();
@@ -135,7 +136,7 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     inspector->addInterfaces();
 
     //Message script engine
-    QScriptValue messageScript = messageScriptEngine.globalObject();
+    QJSValue messageScript = messageScriptEngine.globalObject();
     messageScript = messageScriptEngine.evaluate(NxDocument::loadLibrary());
 
     //Special objects
@@ -165,11 +166,10 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     //Global settings creation if needed
     globalSettings = new QSettings();
     if((globalSettings) && (!globalSettings->childKeys().contains("id"))) {
-        qsrand(QDateTime::currentDateTime().toTime_t());
-        updateAnonymousId = QString::number(qrand());
+        updateAnonymousId = QString::number(QRandomGenerator::global()->generate());
         globalSettings->setValue("id", updateAnonymousId);
         globalSettings->setValue("updatePeriod", 1);
-        globalSettings->setValue("lastUpdate",   QDateTime(QDate(2000, 01, 01)));
+        globalSettings->setValue("lastUpdate",   QDate(2000, 01, 01).startOfDay());
     }
     //Local settings creation if needed
     QString settingsFilename = Application::pathDocuments.absoluteFilePath() + "/Settings.ini";
@@ -805,7 +805,7 @@ const QVariant IanniX::execute(const QString &command, ExecuteSource source, boo
     NxObjectDispatchProperty::source = source;
     NxDocument *document = getWorkingDocument();
 
-    QStringList argv = command.split(" ", QString::SkipEmptyParts);
+    QStringList argv = command.split(" ", Qt::SkipEmptyParts);
     quint16 argc = argv.count();
     if(argc > 0) {
         QString commande = argv.at(0).toLower();

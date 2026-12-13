@@ -21,42 +21,20 @@
 
 QT_VERSION = $$[QT_VERSION]
 message($$[QT_VERSION])
-contains(QT_VERSION, "^4.*") {
-    message("IanniX For QT4")
-    DEFINES += QT4
-    QT      += core gui opengl network script xml
-    DEFINES += USE_GLWIDGET
-} else {
-    message("IanniX For QT5")
-    DEFINES += QT5
-    # Force USE_GLWIDGET for both Qt4 and Qt5 to ensure consistent OpenGL widget usage
-    DEFINES += USE_GLWIDGET
-    QT      += widgets core gui opengl network script xml
-}
+QT      += widgets core gui opengl network qml openglwidgets core5compat xml
 
-# Add include path for Qt
-QT_DIR = /opt/homebrew/opt/qt@5 
-INCLUDEPATH += $$[QT_INSTALL_HEADERS]
-INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtWidgets
-INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtGui
-INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtCore
-INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtOpenGL
 macx {
     QMAKE_LFLAGS      += -F/Library/Frameworks
-#    contains(QT_VERSION, "4.7.4") {
-#        message("IanniX for Mac 32bits")
-#        DEFINES += IANNIX_32
-#        CONFIG  += x86 x86_64
-#    }
-#    else {
-#        DEFINES += IANNIX_64
-#        CONFIG  += x86_64
-#        message("IanniX for Mac 64bits")
-#    }
-
-    DEFINES += IANNIX_64
-    CONFIG  += x86_64
-    message("IanniX for Mac 64bits")
+    DEFINES += GL_SILENCE_DEPRECATION
+    contains(QT_VERSION, "4.7.4") {
+        message("IanniX for Mac 32bits")
+        DEFINES += IANNIX_32
+        CONFIG  += x86 x86_64
+    }
+    else {
+        DEFINES += IANNIX_64
+        message("IanniX for Mac")
+    }
 
     BUNDLE_RES3.files  = Examples
     BUNDLE_RES3.path   = Contents/Resources
@@ -202,29 +180,29 @@ macx {
     QMAKE_LFLAGS += -rpath @executable_path/../Frameworks
 }
 
-#Kinect
-false {
-    DEFINES           += KINECT_INSTALLED
-    CONFIG            -= x86
-    unix:SOURCES      += interfaces/qkinect/QKinect.cpp extkinectmanager.cpp
-    unix:HEADERS      += interfaces/qkinect/QKinect.h   extkinectmanager.h
-    unix:LIBS         += -lfreenect
-    unix:INCLUDEPATH  += /usr/local/include/libfreenect
-}
+##Kinect
+#false {
+#    DEFINES           += KINECT_INSTALLED
+#    CONFIG            -= x86
+#    unix:SOURCES      += interfaces/qkinect/QKinect.cpp extkinectmanager.cpp
+#    unix:HEADERS      += interfaces/qkinect/QKinect.h   extkinectmanager.h
+#    unix:LIBS         += -lfreenect
+#    unix:INCLUDEPATH  += /usr/local/include/libfreenect
+#}
 
-#FFMPEG to record
-false {
-    DEFINES           += FFMPEG_INSTALLED
-    CONFIG            -= x86
-    INCLUDEPATH       += gui/qffmpeg
-    SOURCES           += gui/qffmpeg/QVideoEncoder.cpp   gui/qffmpeg/QVideoDecoder.cpp
-    HEADERS           += gui/qffmpeg/QVideoEncoder.h     gui/qffmpeg/QVideoDecoder.h
-    unix:LIBS         +=-L/opt/local/lib -lavutil
-    unix:LIBS         +=-L/opt/local/lib -lavcodec
-    unix:LIBS         +=-L/opt/local/lib -lavformat
-    unix:LIBS         +=-L/opt/local/lib -lswscale
-    win32:DEFINES     += __STDC_CONSTANT_MACROS
-}
+##FFMPEG to record
+#false {
+#    DEFINES           += FFMPEG_INSTALLED
+#    CONFIG            -= x86
+#    INCLUDEPATH       += gui/qffmpeg
+#    SOURCES           += gui/qffmpeg/QVideoEncoder.cpp   gui/qffmpeg/QVideoDecoder.cpp
+#    HEADERS           += gui/qffmpeg/QVideoEncoder.h     gui/qffmpeg/QVideoDecoder.h
+#    unix:LIBS         +=-L/opt/local/lib -lavutil
+#    unix:LIBS         +=-L/opt/local/lib -lavcodec
+#    unix:LIBS         +=-L/opt/local/lib -lavformat
+#    unix:LIBS         +=-L/opt/local/lib -lswscale
+#    win32:DEFINES     += __STDC_CONSTANT_MACROS
+#}
 
 #Wacom & trackpads
 false {

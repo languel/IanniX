@@ -5019,7 +5019,7 @@ padding: 0px;</string>
   </connection>
   <connection>
    <sender>colorCombo1</sender>
-   <signal>currentIndexChanged(QString)</signal>
+   <signal>currentTextChanged(QString)</signal>
    <receiver>UiInspector</receiver>
    <slot>actionColor()</slot>
    <hints>
@@ -5035,7 +5035,7 @@ padding: 0px;</string>
   </connection>
   <connection>
    <sender>colorCombo2</sender>
-   <signal>currentIndexChanged(QString)</signal>
+   <signal>currentTextChanged(QString)</signal>
    <receiver>UiInspector</receiver>
    <slot>actionColor()</slot>
    <hints>
@@ -5339,7 +5339,7 @@ padding: 0px;</string>
   </connection>
   <connection>
    <sender>speedFSpin</sender>
-   <signal>valueChanged(QString)</signal>
+   <signal>textChanged(QString)</signal>
    <receiver>UiInspector</receiver>
    <slot>actionInfo()</slot>
    <hints>
@@ -5435,7 +5435,7 @@ padding: 0px;</string>
   </connection>
   <connection>
    <sender>offsetEndSpin</sender>
-   <signal>valueChanged(QString)</signal>
+   <signal>textChanged(QString)</signal>
    <receiver>UiInspector</receiver>
    <slot>actionInfo()</slot>
    <hints>
@@ -5931,7 +5931,7 @@ padding: 0px;</string>
   </connection>
   <connection>
    <sender>colorComboMultiply</sender>
-   <signal>currentIndexChanged(QString)</signal>
+   <signal>currentTextChanged(QString)</signal>
    <receiver>UiInspector</receiver>
    <slot>actionColor()</slot>
    <hints>

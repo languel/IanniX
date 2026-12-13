@@ -26,7 +26,6 @@
 
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QDesktopWidget>
 #include <QMessageBox>
 
 namespace Ui {

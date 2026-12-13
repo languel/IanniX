@@ -37,13 +37,13 @@ QPushButton#logSendCopy, QPushButton#logReceiveCopy {
    <property name="spacing">
     <number>0</number>
    </property>
-   <property name="margin">
+   <property name="margin" stdset="0">
     <number>0</number>
    </property>
    <item>
     <widget class="QSplitter" name="splitter">
      <property name="orientation">
-      <enum>Qt::Vertical</enum>
+      <enum>Qt::Orientation::Vertical</enum>
      </property>
      <widget class="QWidget" name="layoutWidget23">
       <layout class="QVBoxLayout" name="verticalLayout_2">
@@ -65,7 +65,7 @@ QPushButton#logSendCopy, QPushButton#logReceiveCopy {
          <item>
           <spacer name="horizontalSpacer_2">
            <property name="orientation">
-            <enum>Qt::Horizontal</enum>
+            <enum>Qt::Orientation::Horizontal</enum>
            </property>
            <property name="sizeHint" stdset="0">
             <size>
@@ -100,16 +100,16 @@ QPushButton#logSendCopy, QPushButton#logReceiveCopy {
        <item>
         <widget class="QPlainTextEdit" name="logSend">
          <property name="verticalScrollBarPolicy">
-          <enum>Qt::ScrollBarAlwaysOn</enum>
+          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOn</enum>
          </property>
          <property name="horizontalScrollBarPolicy">
-          <enum>Qt::ScrollBarAlwaysOn</enum>
+          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOn</enum>
          </property>
          <property name="undoRedoEnabled">
           <bool>false</bool>
          </property>
          <property name="lineWrapMode">
-          <enum>QPlainTextEdit::NoWrap</enum>
+          <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
          </property>
          <property name="readOnly">
           <bool>true</bool>
@@ -117,7 +117,7 @@ QPushButton#logSendCopy, QPushButton#logReceiveCopy {
          <property name="plainText">
           <string/>
          </property>
-         <property name="tabStopWidth">
+         <property name="tabStopWidth" stdset="0">
           <number>30</number>
          </property>
         </widget>
@@ -144,7 +144,7 @@ QPushButton#logSendCopy, QPushButton#logReceiveCopy {
          <item>
           <spacer name="horizontalSpacer">
            <property name="orientation">
-            <enum>Qt::Horizontal</enum>
+            <enum>Qt::Orientation::Horizontal</enum>
            </property>
            <property name="sizeHint" stdset="0">
             <size>
@@ -179,21 +179,21 @@ QPushButton#logSendCopy, QPushButton#logReceiveCopy {
        <item>
         <widget class="QPlainTextEdit" name="logReceive">
          <property name="verticalScrollBarPolicy">
-          <enum>Qt::ScrollBarAlwaysOn</enum>
+          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOn</enum>
          </property>
          <property name="horizontalScrollBarPolicy">
-          <enum>Qt::ScrollBarAlwaysOn</enum>
+          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOn</enum>
          </property>
          <property name="undoRedoEnabled">
           <bool>false</bool>
          </property>
          <property name="lineWrapMode">
-          <enum>QPlainTextEdit::NoWrap</enum>
+          <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
          </property>
          <property name="readOnly">
           <bool>true</bool>
          </property>
-         <property name="tabStopWidth">
+         <property name="tabStopWidth" stdset="0">
           <number>30</number>
          </property>
         </widget>

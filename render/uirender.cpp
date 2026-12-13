@@ -98,11 +98,9 @@ bool UiRender::loadTexture(UiRenderTexture *texture, bool gl) {
             glEnable(GL_TEXTURE_2D);
             glGenTextures(1, &(texture->texture));
             glBindTexture(GL_TEXTURE_2D, texture->texture);
-#ifdef USE_GLWIDGET
-            QImage tex = QGLWidget::convertToGLFormat(QImage(texture->filename.absoluteFilePath()));
-#else
-            QImage tex = QGLWidget::convertToGLFormat(QImage(texture->filename.absoluteFilePath()));
-#endif
+
+            QImage tex = QImage(texture->filename.absoluteFilePath()).convertToFormat(QImage::Format_RGBA8888).flipped(Qt::Vertical);
+
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, tex.width(), tex.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, tex.bits());
 #ifdef Q_OS_MAC
             glGenerateMipmap(GL_TEXTURE_2D);
@@ -484,35 +482,23 @@ void UiRender::paintGL() {
             qDebug() << "Syphon server initialized";
         }
         if(interfaceSyphon->serverEnable) {
-            qDebug() << "Publishing to Syphon, screen size:" << renderSize.width() << "x" << renderSize.height();
-            
-            // Create a texture for Syphon to publish
-            glEnable(GL_TEXTURE_2D);
-            if(!interfaceSyphon->serverTexture) {
-                glGenTextures(1, &interfaceSyphon->serverTexture);
-                qDebug() << "Generated new texture for Syphon:" << interfaceSyphon->serverTexture;
+            QSize syphonSize(renderSize.width()  * OpenGlDrawing::dpi,
+                             renderSize.height() * OpenGlDrawing::dpi);
+
+            // (Ri)crea il framebuffer normale se manca o se la finestra ha cambiato dimensione
+            if(!syphonFbo || syphonFbo->size() != syphonSize) {
+                delete syphonFbo;
+                syphonFbo = new QOpenGLFramebufferObject(syphonSize);
             }
-            
-            // Bind the texture and copy the framebuffer
-            glBindTexture(GL_TEXTURE_2D, interfaceSyphon->serverTexture);
-            
-            // Apply texture parameters for better quality
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            
-            // Copy the current framebuffer to the texture
-            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, 
-                          renderSize.width() * OpenGlDrawing::dpi, 
-                          renderSize.height() * OpenGlDrawing::dpi, 0);
-            
-            // Publish the texture to Syphon - fix: remove first parameter (texture ID)
-            // The serverTexture is likely a property already accessible in the publishTexture method
-            interfaceSyphon->publishTexture(GL_TEXTURE_2D, 
-                                          renderSize.width() * OpenGlDrawing::dpi, 
-                                          renderSize.height() * OpenGlDrawing::dpi);
-            glDisable(GL_TEXTURE_2D);
+
+            // "Riassume" il framebuffer multisample del widget in quello normale
+            // (sorgente nullptr = il framebuffer in cui stiamo disegnando)
+            QOpenGLFramebufferObject::blitFramebuffer(syphonFbo, QRect(QPoint(0, 0), syphonSize),
+                                                      nullptr,   QRect(QPoint(0, 0), syphonSize));
+
+            // Pubblica la texture del framebuffer normale
+            interfaceSyphon->serverTexture = syphonFbo->texture();
+            interfaceSyphon->publishTexture(GL_TEXTURE_2D, syphonSize.width(), syphonSize.height());
         }
 
         //Import Syphon
@@ -778,11 +764,11 @@ void UiRender::wheelEvent(QWheelEvent *event) {
 
     //Zoom calculation
     if(mouse3D) {
-        scaleDest = qMax((qreal)0, scale - (qreal)event->delta() / 150.0F);
+        scaleDest = qMax((qreal)0, scale - (qreal)event->angleDelta().y() / 150.0F);
         //refresh();
     }
-    else if(event->modifiers() & Qt::ShiftModifier) Application::current->execute(QString("%1 %2").arg(COMMAND_ZOOM).arg(Render::zoomValue - (qreal)event->delta() / 3.0F), ExecuteSourceGui);
-    else                                            Application::current->execute(QString("%1 %2").arg(COMMAND_ZOOM).arg(Render::zoomValue - (qreal)event->delta() / 15.0F), ExecuteSourceGui);
+    else if(event->modifiers() & Qt::ShiftModifier) Application::current->execute(QString("%1 %2").arg(COMMAND_ZOOM).arg(Render::zoomValue - (qreal)event->angleDelta().y() / 3.0F), ExecuteSourceGui);
+    else                                            Application::current->execute(QString("%1 %2").arg(COMMAND_ZOOM).arg(Render::zoomValue - (qreal)event->angleDelta().y() / 15.0F), ExecuteSourceGui);
 }
 void UiRender::mousePressEvent(QMouseEvent *event) {
     //Save state when pressed

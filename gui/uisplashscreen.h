@@ -27,7 +27,6 @@
 #include <QFrame>
 #include <QPainter>
 #include <QPixmap>
-#include <QDesktopWidget>
 #include <QApplication>
 
 class UiSplashScreen : public QFrame {

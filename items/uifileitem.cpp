@@ -22,6 +22,7 @@
 */
 
 #include "uifileitem.h"
+#include <QStandardPaths>
 
 QIcon UiFileItem::iconFile;
 QIcon UiFileItem::iconFileOpened;
@@ -121,15 +122,7 @@ bool UiFileItem::askForDeletion(UiSyncItem *, bool dialog) {
     if(dialog) {
         int rep = (new UiMessageBox())->display(tr("Score deletion"), tr("You are about to delete this file. Are you sure?"), QDialogButtonBox::Yes | QDialogButtonBox::No);
         if(rep) {
-#ifdef Q_OS_MAC
-    #ifdef QT4
-            fileRename(filename.file, QFileInfo(QDesktopServices::storageLocation(QDesktopServices::HomeLocation) + "/.Trash/" + filename.file.fileName()));
-    #else
-            fileRename(filename.file, QFileInfo(QStandardPaths::standardLocations(QStandardPaths::HomeLocation).first() + "/.Trash/" + filename.file.fileName()));
-    #endif
-#else
-            QFile::remove(filename.file.absoluteFilePath());
-#endif
+            QFile::moveToTrash(filename.file.absoluteFilePath());
             delete this;
         }
     }
@@ -254,7 +247,7 @@ bool UiFileItem::fileCopy(const QFileInfo &source, const QFileInfo &dest) {
     return QFile::copy(source.absoluteFilePath(), dest.absoluteFilePath());
 }
 void UiFileItem::fileRename() {
-    fileRename(filename.file.absoluteFilePath(), filename.val(), this);
+    fileRename(filename.file, filename.val(), this);
 }
 bool UiFileItem::fileRename(const QFileInfo &source, const QString &newNameWithoutSuffix, UiFileItem *item) {
     if(source.isFile()) return fileRename(source, QFileInfo(source.absolutePath() + "/" + newNameWithoutSuffix + "." + source.suffix()), item);

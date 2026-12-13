@@ -7,6 +7,9 @@
 #include <QStringList>
 #include "websocketprotocol.h"
 
+#include <algorithm>
+#include <functional>
+
 HandshakeRequest::HandshakeRequest(int port, bool isSecure) :
 	m_port(port),
 	m_isSecure(isSecure),
@@ -54,7 +57,7 @@ bool HandshakeRequest::isValid() const
 	return m_isValid;
 }
 
-QMap<QString, QString> HandshakeRequest::getHeaders() const
+QMultiMap<QString, QString> HandshakeRequest::getHeaders() const
 {
 	return m_headers;
 }
@@ -106,7 +109,7 @@ QTextStream &HandshakeRequest::readFromStream(QTextStream &textStream)
 	if (textStream.status() == QTextStream::Ok)
 	{
 		QString requestLine = textStream.readLine();
-		QStringList tokens = requestLine.split(' ', QString::SkipEmptyParts);
+		QStringList tokens = requestLine.split(' ', Qt::SkipEmptyParts);
 		QString verb = tokens[0];
 		QString resourceName = tokens[1];
 		QString httpProtocol = tokens[2];
@@ -115,8 +118,8 @@ QTextStream &HandshakeRequest::readFromStream(QTextStream &textStream)
 		m_headers.clear();
 		while (!headerLine.isEmpty())
 		{
-			QStringList headerField = headerLine.split(QString(": "), QString::SkipEmptyParts);
-			m_headers.insertMulti(headerField[0], headerField[1]);
+			QStringList headerField = headerLine.split(QString(": "), Qt::SkipEmptyParts);
+			m_headers.insert(headerField[0], headerField[1]);
 			headerLine = textStream.readLine();
 		}
 
@@ -135,18 +138,18 @@ QTextStream &HandshakeRequest::readFromStream(QTextStream &textStream)
 		QStringList versionLines = m_headers.values("Sec-WebSocket-Version");
 		Q_FOREACH(QString versionLine, versionLines)
 		{
-			QStringList versions = versionLine.split(",", QString::SkipEmptyParts);
+			QStringList versions = versionLine.split(",", Qt::SkipEmptyParts);
 			Q_FOREACH(QString version, versions)
 			{
 				WebSocketProtocol::Version ver = WebSocketProtocol::versionFromString(version.trimmed());
 				m_versions << ver;
 			}
 		}
-		qStableSort(m_versions.begin(), m_versions.end(), qGreater<WebSocketProtocol::Version>());	//sort in descending order
+		std::stable_sort(m_versions.begin(), m_versions.end(), std::greater<WebSocketProtocol::Version>());	//sort in descending order
 		m_key = m_headers.value("Sec-WebSocket-Key", "");
 		QString upgrade = m_headers.value("Upgrade", ""); //must be equal to "websocket", case-insensitive
 		QString connection = m_headers.value("Connection", "");	//must contain "Upgrade", case-insensitive
-		QStringList connectionLine = connection.split(",", QString::SkipEmptyParts);
+		QStringList connectionLine = connection.split(",", Qt::SkipEmptyParts);
 		QStringList connectionValues;
 		Q_FOREACH(QString connection, connectionLine)
 		{
@@ -158,7 +161,7 @@ QTextStream &HandshakeRequest::readFromStream(QTextStream &textStream)
 		QStringList protocolLines = m_headers.values("Sec-WebSocket-Protocol");
 		Q_FOREACH(QString protocolLine, protocolLines)
 		{
-			QStringList protocols = protocolLine.split(",", QString::SkipEmptyParts);
+			QStringList protocols = protocolLine.split(",", Qt::SkipEmptyParts);
 			Q_FOREACH(QString protocol, protocols)
 			{
 				m_protocols << protocol.trimmed();
@@ -167,7 +170,7 @@ QTextStream &HandshakeRequest::readFromStream(QTextStream &textStream)
 		QStringList extensionLines = m_headers.values("Sec-WebSocket-Extensions");
 		Q_FOREACH(QString extensionLine, extensionLines)
 		{
-			QStringList extensions = extensionLine.split(",", QString::SkipEmptyParts);
+			QStringList extensions = extensionLine.split(",", Qt::SkipEmptyParts);
 			Q_FOREACH(QString extension, extensions)
 			{
 				m_extensions << extension.trimmed();

@@ -25,22 +25,22 @@
 #include "ui_transport.h"
 #include "misc/uitheme.h"
 
-qint64    Transport::currentMSecsSinceEpoch = 0;
-QString   Transport::timeLocalStr         = "000:00.000";
-qreal     Transport::timeLocal            = 0;
-qreal     Transport::scoreSpeed           = 1;
-qreal     Transport::perfSchedulerRefreshTime    = 0;
-qreal     Transport::perfSchedulerCounterTime    = 0;
-qreal     Transport::perfOpenGLRefreshTime       = 0;
-qreal     Transport::perfOpenGLCounterTime       = 0;
-qreal     Transport::renderMeasureAbsoluteValOld = 0;
-QTime     Transport::renderMeasureAbsolute;
-bool      Transport::forceTimeLocal = false;
-qreal     Transport::perfCpu        = 0;
-qreal     Transport::perfMem        = 0;
-UiBool    Transport::timerOk = false;
-UiTimer*  Transport::bigTimer = 0;
-UiEditor* Transport::editor   = 0;
+qint64          Transport::currentMSecsSinceEpoch = 0;
+QString         Transport::timeLocalStr         = "000:00.000";
+qreal           Transport::timeLocal            = 0;
+qreal           Transport::scoreSpeed           = 1;
+qreal           Transport::perfSchedulerRefreshTime    = 0;
+qreal           Transport::perfSchedulerCounterTime    = 0;
+qreal           Transport::perfOpenGLRefreshTime       = 0;
+qreal           Transport::perfOpenGLCounterTime       = 0;
+qreal           Transport::renderMeasureAbsoluteValOld = 0;
+QElapsedTimer   Transport::renderMeasureAbsolute;
+bool            Transport::forceTimeLocal = false;
+qreal           Transport::perfCpu        = 0;
+qreal           Transport::perfMem        = 0;
+UiBool          Transport::timerOk = false;
+UiTimer*        Transport::bigTimer = 0;
+UiEditor*       Transport::editor   = 0;
 
 Transport::Transport(QWidget *parent) :
     QWidget(parent),
@@ -120,9 +120,9 @@ void Transport::refreshPerformances() {
             else
                 ui->perfCpuEdit->setStyleSheet("color: #FF2C00;");
         }
-        if((!ui->perfSchedulerEdit->hasFocus()) && (timerOk))
+        if((!ui->perfSchedulerEdit->hasFocus()) && (timerOk) && (perfSchedulerCounterTime != 0))
             ui->perfSchedulerEdit->setText(QString::number(qRound(1000.0F * perfSchedulerRefreshTime / perfSchedulerCounterTime)));
-        if(!ui->perfOpenGLEdit->hasFocus())
+        if((!ui->perfOpenGLEdit->hasFocus()) && (perfOpenGLRefreshTime != 0))
             ui->perfOpenGLEdit->setText(QString::number(qRound(1.0F * perfOpenGLCounterTime / perfOpenGLRefreshTime)));
     }
     perfSchedulerRefreshTime = 0;
@@ -196,9 +196,9 @@ void Transport::action() {
         about->show();
     }
     else if(sender() == ui->timeEdit) {
-        QStringList transportTime = ui->timeEdit->text().split(":", QString::SkipEmptyParts);
+        QStringList transportTime = ui->timeEdit->text().split(":", Qt::SkipEmptyParts);
         if(transportTime.count() == 2) { //Retrocomp
-            QStringList transportTime2 = transportTime.at(1).split(".", QString::SkipEmptyParts);
+            QStringList transportTime2 = transportTime.at(1).split(".", Qt::SkipEmptyParts);
             if(transportTime2.count() == 2) {
                 qreal milli = transportTime2.at(1).toUInt();
                 qreal sec   = transportTime2.at(0).toUInt();
@@ -207,7 +207,7 @@ void Transport::action() {
             }
         }
         else if(transportTime.count() == 3) {
-            QStringList transportTime2 = transportTime.at(2).split(".", QString::SkipEmptyParts);
+            QStringList transportTime2 = transportTime.at(2).split(".", Qt::SkipEmptyParts);
             if(transportTime2.count() == 2) {
                 qreal milli = transportTime2.at(1).toUInt();
                 qreal sec   = transportTime2.at(0).toUInt();
@@ -239,10 +239,10 @@ void TransportCpu::run() {
         QProcess process;
         process.start("ps", QStringList() << "-eo" << "pid,pcpu,pmem,command");
         process.waitForFinished();
-        QStringList perfs = QString(process.readAllStandardOutput()).split("\n", QString::SkipEmptyParts);
+        QStringList perfs = QString(process.readAllStandardOutput()).split("\n", Qt::SkipEmptyParts);
         foreach(const QString &perf, perfs) {
             bool isPid = false;
-            QStringList perfInfos = perf.split(" ", QString::SkipEmptyParts);
+            QStringList perfInfos = perf.split(" ", Qt::SkipEmptyParts);
             for(quint16 i = 0 ; i < perfInfos.count() ; i++) {
                 const QString &perfInfo = perfInfos.at(i);
                 if((i== 0) && (perfInfo.toInt() == QCoreApplication::applicationPid()))

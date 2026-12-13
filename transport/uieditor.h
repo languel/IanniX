@@ -26,7 +26,6 @@
 
 #include <QMainWindow>
 #include <QFileInfo>
-#include <QDesktopWidget>
 #include <QMessageBox>
 #include <QFile>
 #include <QTextCursor>

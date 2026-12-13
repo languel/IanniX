@@ -9,6 +9,9 @@
 #include <QSet>
 #include <QList>
 
+#include <algorithm>
+#include <functional>
+
 HandshakeResponse::HandshakeResponse(const HandshakeRequest &request,
 									 const QList<WebSocketProtocol::Version> &supportedVersions,
 									 const QList<QString> &supportedProtocols,
@@ -60,10 +63,13 @@ QString HandshakeResponse::getHandshakeResponse(const HandshakeRequest &request,
 	if (request.isValid())
 	{
 		QString acceptKey = calculateAcceptKey(request.getKey());
-		QList<QString> matchingProtocols = supportedProtocols.toSet().intersect(request.getProtocols().toSet()).toList();
-		QList<QString> matchingExtensions = supportedExtensions.toSet().intersect(request.getExtensions().toSet()).toList();
-		QList<WebSocketProtocol::Version> matchingVersions = request.getVersions().toSet().intersect(supportedVersions.toSet()).toList();
-		qStableSort(matchingVersions.begin(), matchingVersions.end(), qGreater<WebSocketProtocol::Version>());	//sort in descending order
+		QList<QString> requestProtocols = request.getProtocols();
+		QList<QString> matchingProtocols = QSet<QString>(supportedProtocols.begin(), supportedProtocols.end()).intersect(QSet<QString>(requestProtocols.begin(), requestProtocols.end())).values();
+		QList<QString> requestExtensions = request.getExtensions();
+		QList<QString> matchingExtensions = QSet<QString>(supportedExtensions.begin(), supportedExtensions.end()).intersect(QSet<QString>(requestExtensions.begin(), requestExtensions.end())).values();
+		QList<WebSocketProtocol::Version> requestVersions = request.getVersions();
+		QList<WebSocketProtocol::Version> matchingVersions = QSet<WebSocketProtocol::Version>(requestVersions.begin(), requestVersions.end()).intersect(QSet<WebSocketProtocol::Version>(supportedVersions.begin(), supportedVersions.end())).values();
+		std::stable_sort(matchingVersions.begin(), matchingVersions.end(), std::greater<WebSocketProtocol::Version>());	//sort in descending order
 
 		if (matchingVersions.isEmpty())
 		{

@@ -60,7 +60,7 @@ void UiRenderPreview::paintPreview(NxEventsPropagation *_render, GLuint _renderP
     render               = _render;
     renderSize           = _renderSize;
     renderPreviewTexture = _renderPreviewTexture;
-    updateGL();
+    update();
 }
 
 void UiRenderPreview::paintGL() {

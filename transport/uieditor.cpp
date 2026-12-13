@@ -24,6 +24,7 @@
 #include "uieditor.h"
 #include "ui_uieditor.h"
 #include "misc/uitheme.h"
+#include <QScreen>
 
 UiEditor::UiEditor(QWidget *parent) :
     QMainWindow(parent),
@@ -32,7 +33,7 @@ UiEditor::UiEditor(QWidget *parent) :
     toolbarButton = 0;
     firstLaunch = true;
 
-    QRect screen = QApplication::desktop()->screenGeometry();
+    QRect screen = this->screen()->availableGeometry();
     move(screen.bottomRight().x() - rect().width(), 20);
 
     connect(ui->actionSave,        SIGNAL(triggered()), SLOT(save()));
@@ -43,14 +44,14 @@ UiEditor::UiEditor(QWidget *parent) :
     ui->jsEditor->setLineNumbersVisible(true);
     ui->jsEditor->setCodeFoldingEnabled(true);
     ui->jsEditor->setBracketsMatchingEnabled(true);
-    ui->jsEditor->setTabStopWidth(20);
+    ui->jsEditor->setTabStopDistance(20);
 
     /*
     ui->jsEditor->setWindowTitle(QFileInfo(fileName).fileName());
     ui->jsEditor->setFrameShape(JSEdit::NoFrame);
     ui->jsEditor->setWordWrapMode(QTextOption::NoWrap);
     ui->jsEditor->setTabStopWidth(4);
-    ui->jsEditor->resize(QApplication::desktop()->availableGeometry().size() / 2);
+    ui->jsEditor->resize(QGuiApplication::primaryScreen()->availableGeometry().size() / 2);
     */
     applyEditorColors();
     // Queued: UiTheme::apply() runs from another slot on this same signal and

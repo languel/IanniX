@@ -3,6 +3,8 @@
 *.7pre1
 *.app/
 *.mov
+*.vscode/
+build/
 *-build
 Thumbs.db
 *.o

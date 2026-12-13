@@ -153,14 +153,14 @@ QVector< QVector<QByteArray> > NxObject::parseMessagesPattern(const QString & me
     for(quint16 messagePatternsStrIndex = 0 ; messagePatternsStrIndex < messagePatternsStr.count() ; messagePatternsStrIndex++) {
         QChar messagePatternsStrChar = messagePatternsStr.at(messagePatternsStrIndex);
         if((!messagePatternItemJS) && (messagePatternsStrChar == ' ')) {
-            if(messagePatternItem.count() > 0)
+            if(messagePatternItem.size() > 0)
                 messagePattern.append(qPrintable(messagePatternItem));
             messagePatternItem = "";
         }
         else if((messagePatternItemJS) && (messagePatternsStrChar == '}')) {
             messagePatternItemJS--;
             if(!messagePatternItemJS) {
-                if(messagePatternItem.count() > 0)
+                if(messagePatternItem.size() > 0)
                     messagePattern.append(qPrintable(QString("{" + messagePatternItem + "}")));
                 messagePatternItem = "";
             }
@@ -168,7 +168,7 @@ QVector< QVector<QByteArray> > NxObject::parseMessagesPattern(const QString & me
                 messagePatternItem += messagePatternsStrChar;
         }
         else if((!messagePatternItemJS) && (messagePatternsStrChar == ',')) {
-            if(messagePatternItem.count() > 0) {
+            if(messagePatternItem.size() > 0) {
                 if(first) {
                     quint16 interval = messagePatternItem.toUInt();
                     if((interval > 0) && (messageInterval))
@@ -194,7 +194,7 @@ QVector< QVector<QByteArray> > NxObject::parseMessagesPattern(const QString & me
             messagePatternItem += messagePatternsStrChar;
         }
     }
-    if(messagePatternItem.count() > 0)
+    if(messagePatternItem.size() > 0)
         messagePattern.append(qPrintable(messagePatternItem));
     if(messagePattern.count() > 0)
         messagePatterns.append(messagePattern);

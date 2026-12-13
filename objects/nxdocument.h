@@ -26,7 +26,7 @@
 
 #include <QObject>
 #include <QPointer>
-#include <QScriptEngine>
+#include <QJSEngine>
 #include <QFile>
 #include <QFileInfo>
 #include <QInputDialog>
@@ -78,7 +78,7 @@ public:
     void updateCode(bool fromFile, bool raiseWindow);
     const QString getContent(bool fromFile);
     void remplaceInFunction(QString *content, const QString &delimiter, const QString &data);
-    QScriptValue scriptEvaluate(const QString &script, bool _createNewObjectIfExists);
+    QJSValue scriptEvaluate(const QString &script, bool _createNewObjectIfExists);
 
 public:
     QMap<QString, NxGroup*> groups;
@@ -125,11 +125,11 @@ public:
 
     //SCRIPT
 public:
-    QScriptEngine scriptEngine;
+    QJSEngine scriptEngine;
 protected:
     ExtScriptVariableAsk *variable;
-    QScriptValue script;
-    QScriptValue scriptOnIncomingMessage, scriptMakeWithScript, scriptAlterateWithScript, scriptMadeThroughGUI, scriptMadeThroughInterfaces, scriptAskUserForParameters;
+    QJSValue script;
+    QJSValue scriptOnIncomingMessage, scriptMakeWithScript, scriptAlterateWithScript, scriptMadeThroughGUI, scriptMadeThroughInterfaces, scriptAskUserForParameters;
     NxPoint mousePos;
     QString scriptContent;
 
@@ -140,13 +140,13 @@ public:
     }
 
     inline QString incomingMessage(const MessageIncomming &source, bool needOutput = false, bool = true) {
-        if(scriptOnIncomingMessage.isValid()) {
+        if(scriptOnIncomingMessage.isCallable()) {
             QString argumentsStr;
             foreach(const QString &argument, source.arguments)
                 argumentsStr += "\"" + argument + "\",";
             argumentsStr.chop(1);
-            if(needOutput)  return scriptOnIncomingMessage.call(QScriptValue(), QScriptValueList() << source.protocol << source.host << source.port.toString() << source.destination << scriptEngine.evaluate(QString("[%5]").arg(argumentsStr))).toString();
-            else            scriptOnIncomingMessage.call(QScriptValue(), QScriptValueList() << source.protocol << source.host << source.port.toString() << source.destination << scriptEngine.evaluate(QString("[%5]").arg(argumentsStr)));
+            if(needOutput)  return scriptOnIncomingMessage.call(QJSValueList() << source.protocol << source.host << source.port.toString() << source.destination << scriptEngine.evaluate(QString("[%5]").arg(argumentsStr))).toString();
+            else            scriptOnIncomingMessage.call(QJSValueList() << source.protocol << source.host << source.port.toString() << source.destination << scriptEngine.evaluate(QString("[%5]").arg(argumentsStr)));
         }
         return QString();
     }

@@ -29,7 +29,6 @@
 #include <QGLFormat>
 #else
 #include <QOpenGLWidget>
-#include <QGLWidget>
 #include <QOpenGLFunctions>
 #endif
 
@@ -72,7 +71,7 @@ protected:
     void resizeGL(int width, int height);
     void paintGL();
 
-#ifdef QT5
+#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
 public slots:
     void updateGL() {
         update();

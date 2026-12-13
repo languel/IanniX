@@ -29,11 +29,13 @@
 #include <QFile>
 #include <QMimeData>
 #include <QTime>
+#include <QElapsedTimer>
 #include <QWheelEvent>
 #include <QGesture>
 #include <QtCore/qmath.h>
 #include <QDir>
 #include <QClipboard>
+#include <QOpenGLFramebufferObject>
 #include "interfaces/interfacesyphon.h"
 #include "objects/nxdocument.h"
 #include "misc/application.h"
@@ -78,7 +80,7 @@ public:
     QString defaultStatusTip, cursorStatusTip, curveStatusTip, triggerStatusTip;
 private:
     NxDocument *documentToRender;
-    QTime renderMeasure;
+    QElapsedTimer renderMeasure;
     UiRenderSelection selectionRect;
     NxObject *selectedHover;
     UiRenderSelection selection;
@@ -271,6 +273,7 @@ public slots:
 
 public:
     InterfaceSyphon *interfaceSyphon;
+    QOpenGLFramebufferObject *syphonFbo = nullptr;
 public:
     void setPerformanceMode(bool _performanceMode);
     void toggleBorderlessMode();

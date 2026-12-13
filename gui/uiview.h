@@ -47,7 +47,6 @@ private:
     bool wasInspectorVisible, wasTransportVisible, isFullScreen;
     QPoint previousPos;
     QSize previousSize;
-    QDesktopWidget *fullscreenDisplays;
     QList<QPushButton*> fullscreenButtons;
     QAction *actionBorderlessMode; // Action for toggling borderless mode
 

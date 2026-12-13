@@ -34,7 +34,6 @@
 
 #include <QtCore/QDebug>
 #include <QtCore/QMetaType>
-#include <QtCore/QRegExp>
 
 QextSerialEnumeratorPrivate::QextSerialEnumeratorPrivate(QextSerialEnumerator *enumrator)
     :q_ptr(enumrator)
@@ -47,7 +46,7 @@ QextSerialEnumeratorPrivate::~QextSerialEnumeratorPrivate()
     platformSpecificDestruct();
 }
 
-/*!
+/*!p
   \class QextPortInfo
 
   \brief The QextPortInfo class containing port information.

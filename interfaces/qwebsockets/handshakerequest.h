@@ -22,7 +22,7 @@ public:
 	int getPort() const;
 	bool isSecure() const;
 	bool isValid() const;
-	QMap<QString, QString> getHeaders() const;
+	QMultiMap<QString, QString> getHeaders() const;
 	QList<WebSocketProtocol::Version> getVersions() const;
 	QString getKey() const;
 	QString getOrigin() const;
@@ -40,7 +40,7 @@ private:
 	int m_port;
 	bool m_isSecure;
 	bool m_isValid;
-	QMap<QString, QString> m_headers;
+	QMultiMap<QString, QString> m_headers;
 	QList<WebSocketProtocol::Version> m_versions;
 	QString m_key;
 	QString m_origin;

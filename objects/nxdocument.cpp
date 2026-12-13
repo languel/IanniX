@@ -128,7 +128,7 @@ void NxDocument::open(bool configure) {
         Application::current->getMainWindow()->setWindowTitle(tr("IanniX") + QString(" / %1").arg(getScriptFile().baseName()));
 
     //Open the script
-    QScriptValue scriptFunctions = scriptEngine.newQObject(this);
+    QJSValue scriptFunctions = scriptEngine.newQObject(this);
     script = scriptEngine.globalObject();
 
     //Map specials features/keywords/functions
@@ -153,12 +153,12 @@ void NxDocument::open(bool configure) {
 
         //Load
         if(getScriptFile().suffix().toLower() == "nxscore") {
-            QStringList paste = scriptContent.split(COMMAND_END, QString::SkipEmptyParts);
+            QStringList paste = scriptContent.split(COMMAND_END, Qt::SkipEmptyParts);
             foreach(const QString & command, paste)
                 Application::current->execute(command, ExecuteSourceGui);
         }
         else {
-            QScriptValue scriptReturn = scriptEvaluate(scriptContent, false);
+            QJSValue scriptReturn = scriptEvaluate(scriptContent, false);
 
             //Extract function
             if(getScriptFile().suffix().toLower() == "iannix") {
@@ -177,16 +177,19 @@ void NxDocument::open(bool configure) {
 
 
             //Extract errors
-            QStringList errors = scriptEngine.uncaughtExceptionBacktrace();
-            if(scriptReturn.isError())
+            QStringList errors;
+            qint16 errorLine = -1;
+            if(scriptReturn.isError()) {
                 errors << scriptReturn.property("message").toString();
-            if(errors.count())  Transport::editor->scriptError(errors, scriptEngine.uncaughtExceptionLineNumber());
+                errorLine = scriptReturn.property("lineNumber").toInt();
+            }
+            if(errors.count())  Transport::editor->scriptError(errors, errorLine);
             else                Transport::editor->scriptError(QStringList(), -1);
 
 
             //Call the "askUserForParameters()" function
             if(configure) {
-                scriptAskUserForParameters.call(QScriptValue(), QScriptValueList());
+                scriptAskUserForParameters.call();
                 Application::current->pushSnapshot();
             }
 
@@ -200,13 +203,13 @@ void NxDocument::open(bool configure) {
 
                 //Call the functions
                 source = ExecuteSourceScript;
-                scriptMakeWithScript       .call(QScriptValue(), QScriptValueList());
+                scriptMakeWithScript       .call();
                 source = ExecuteSourceGui;
-                scriptMadeThroughGUI       .call(QScriptValue(), QScriptValueList());
+                scriptMadeThroughGUI       .call();
                 source = ExecuteSourceNetwork;
-                scriptMadeThroughInterfaces.call(QScriptValue(), QScriptValueList());
+                scriptMadeThroughInterfaces.call();
                 source = ExecuteSourceScript;
-                scriptAlterateWithScript   .call(QScriptValue(), QScriptValueList());
+                scriptAlterateWithScript   .call();
 
                 isLoaded = true;
             }
@@ -285,7 +288,7 @@ const QString NxDocument::loadLibrary() {
     return scriptContent;
 }
 
-QScriptValue NxDocument::scriptEvaluate(const QString &scriptContent, bool _createNewObjectIfExists) {
+QJSValue NxDocument::scriptEvaluate(const QString &scriptContent, bool _createNewObjectIfExists) {
     createNewObjectIfExists = _createNewObjectIfExists;
     return scriptEngine.evaluate(scriptContent + loadLibrary());
 }

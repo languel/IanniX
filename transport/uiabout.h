@@ -25,7 +25,6 @@
 #define UIABOUT_H
 
 #include <QWidget>
-#include <QDesktopWidget>
 
 namespace Ui {
     class UiAbout;
