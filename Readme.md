@@ -21,6 +21,8 @@ That's it — no extra installs needed. To send/receive OSC, MIDI, or Syphon vid
 
 > ⚠️ **Platform support:** this fork is developed and tested **only on Apple Silicon Macs** (arm64, recent macOS). The changes are not intentionally platform-specific, but Windows, Linux, and Intel Macs are untested here and may have regressed — use [upstream](https://github.com/buzzinglight/IanniX) for those platforms.
 
+The final Qt 5 build is [0.9.20 for Apple Silicon](https://github.com/languel/IanniX/releases/tag/v0.9.20-arm64). Its source is tagged `last-qt5`.
+
 ## Branches
 - `main` — stable; releases are built from here
 - `dev-macos-arm64` — ongoing work (Apple Silicon focus)
@@ -72,6 +74,7 @@ macOS (Apple Silicon)
 - Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`) — only needed to rebuild Syphon
 - Syphon.framework is vendored in `frameworks/` (built from https://github.com/Syphon/Syphon-Framework for arm64+x86_64)
 - Build + sign + notarize + DMG: `Tools/build-macos.sh` (requires a Developer ID certificate and a notarytool keychain profile)
+- For 0.9.21, use the official Qt 6.12.1 macOS SDK with Qt 5 Core Compatibility and set `IANNIX_QT_DIR` to its `macos` directory. Homebrew libraries may require a newer macOS than the SDK.
 - Or manually:
 
         mkdir qt6-build && cd qt6-build
