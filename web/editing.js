@@ -18,29 +18,34 @@ export function timeline(score) {
   }
 }
 export function createObject(mode, id, start, end, points, auto) {
-  const [x, y] = start,
-    dx = end[0] - x,
-    dy = end[1] - y
+  const [x, y] = start
   const commands = [
     'add ' + (mode === 'Trigger' ? 'trigger' : 'curve') + ' ' + id,
     'setPos current ' + x + ' ' + y,
   ]
-  if (mode !== 'Trigger') {
-    if (mode === 'Circle') {
-      const radius = Math.hypot(dx, dy) || 1
-      commands.push('setPointsEllipse current ' + radius + ' ' + radius)
-    } else if (mode === 'Equation') {
-      commands.push('setEquation current cartesian 2*cos(t*2*PI),sin(2*t*2*PI),0')
-    } else if (mode === 'Smooth curve' && points.length > 1) {
-      points
-        .slice(1)
-        .forEach(([a, b], i) =>
-          commands.push(
-            'setSmoothPointAt current ' + (i + 1) + ' ' + (a - x).toFixed(5) + ' ' + (b - y).toFixed(5),
-          ),
-        )
-    } else commands.push('setPointAt current 1 ' + (dx || (!dy ? 2 : 0)) + ' ' + dy)
-    if (auto) commands.push('add cursor auto', 'setCurve current ' + id, 'setPattern current 0 0 1')
+  if (mode === 'Trigger') return commands
+  let loop = false
+  if (mode === 'Circle') {
+    const radius = Math.hypot(end[0] - x, end[1] - y) || 2
+    commands.push('setPointsEllipse current ' + radius + ' ' + radius)
+    loop = true
+  } else if (mode === 'Equation') {
+    const z = auto ? '2*param5*cos(8*param4*t*PI)' : '0'
+    commands.push(
+      'setEquation current cartesian 10*param1*t, sin(param2*20*t*PI)*exp(1-4*param3*t), ' + z,
+    )
+    for (let i = 1; i <= 5; i++) commands.push('setEquationParam current param' + i + ' 0.5')
+  } else {
+    if (points.length < 2) return []
+    const command = mode === 'Smooth curve' ? 'setSmoothPointAt' : 'setPointAt'
+    points.forEach(([a, b], i) =>
+      commands.push([command, 'current', i, +(a - x).toFixed(5), +(b - y).toFixed(5), 0].join(' ')),
+    )
+    loop = points.at(-1)[0] === x && points.at(-1)[1] === y
+  }
+  if (auto) {
+    commands.push('add cursor auto', 'setCurve current ' + id)
+    if (loop) commands.push('setPattern current 0 0 1')
   }
   return commands
 }

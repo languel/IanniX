@@ -140,6 +140,7 @@ i {
   padding: 0;
   flex: none;
 }
+#plainCurves button.icon.on,
 #tools button.icon.on,
 #transport button.on {
   color: var(--inverse);
@@ -177,6 +178,7 @@ header svg {
   height: 18px;
   stroke-width: 1.7;
 }
+#plainCurves svg,
 #tools svg,
 #readers svg,
 #filters svg {
@@ -205,7 +207,27 @@ header svg {
 [aria-pressed='false'] :is(.reader, .target) {
   color: inherit;
 }
-@media (max-width: 1040px) {
+#plainCurves button:not(.on) {
+  color: #93c585;
+}
+.light #plainCurves button:not(.on) {
+  color: #477739;
+}
+#draftTools {
+  position: absolute;
+  right: 0;
+  bottom: 36px;
+  pointer-events: auto;
+  display: flex;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+#hud #draftTools button:hover {
+  background: var(--hover);
+}
+@media (max-width: 1110px) {
   header {
     gap: 5px;
     padding-inline: 6px;
@@ -220,10 +242,10 @@ header svg {
     margin-inline: 2px;
   }
 }
-@media (max-width: 920px) {
+@media (max-width: 995px) {
   header {
     display: grid;
-    grid-template-columns: repeat(15, minmax(0, 1fr));
+    grid-template-columns: repeat(16, minmax(0, 1fr));
     grid-template-rows: 34px 34px;
     gap: 0;
     height: 70px;
@@ -246,18 +268,19 @@ header svg {
     margin: 0;
   }
   header strong {
-    grid-column: 1/3;
-    justify-self: center;
-    font-size: clamp(11px, 3vw, 15px);
+    display: none;
   }
   #tools {
-    grid-column: 3/9;
+    grid-column: 1/7;
   }
   #readers {
-    grid-column: 9/12;
+    grid-column: 7/9;
+  }
+  #plainCurves {
+    grid-column: 9/13;
   }
   #filters {
-    grid-column: 12/16;
+    grid-column: 13/17;
   }
   #view {
     grid-column: 1/7;
@@ -266,12 +289,13 @@ header svg {
     grid-column: 7/9;
   }
   #windows {
-    grid-column: 9/16;
+    grid-column: 9/17;
   }
   #windows i {
     display: none;
   }
   #readers,
+  #plainCurves,
   #filters,
   #history,
   #windows {

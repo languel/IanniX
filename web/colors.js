@@ -11,7 +11,7 @@ export function rgba(o, colors, dark, selected = false) {
     if (Array.isArray(value)) return value
     return (value?.startsWith('_') && colors.get(theme + value)) || colors.get(value)
   }
-  const key = '_' + o.type + (o.active ? '_active' : '_inactive')
+  const key = (o.simple ? '_simple_' : '_') + o.type + (o.active ? '_active' : '_inactive')
   const ink = dark ? 255 : 0
   const fallback = !o.active
     ? [ink, ink, ink, 45]
@@ -19,7 +19,9 @@ export function rgba(o, colors, dark, selected = false) {
       ? [255, 80, 30, 255]
       : o.type === 'trigger'
         ? [0, 185, 255, 255]
-        : [ink, ink, ink, 255]
+        : o.simple
+          ? [115, 159, 89, 255]
+          : [ink, ink, ink, 255]
   const base = resolve(o.active ? o.color : o.inactive) ?? resolve(key) ?? fallback
   const multiplier = resolve(o.multiply)
   const result = [0, 1, 2, 3].map((i) =>

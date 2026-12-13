@@ -1,3 +1,4 @@
+import { smoothHandles } from './drawing.js'
 import { vec } from './engine.js'
 import { Vector3 } from 'three/webgpu'
 function editable(o) {
@@ -61,10 +62,33 @@ export function overlay(canvas, render) {
         ctx.fillStyle = '#9992'
         ctx.fill()
         break
-      default:
+      default: {
+        const points = drag.points.map(project)
+        const last = points.at(-1)
+        if (last[0] !== u || last[1] !== v) points.push([u, v])
+        const handles = drag.mode === 'Smooth curve' ? smoothHandles(points) : null
+        if (!drag.auto) ctx.strokeStyle = '#739f59'
         ctx.moveTo(x, y)
-        for (const p of drag.points) ctx.lineTo(...project(p))
-        ctx.lineTo(u, v)
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i - 1],
+            b = points[i]
+          if (handles)
+            ctx.bezierCurveTo(
+              a[0] + handles[i - 1][0],
+              a[1] + handles[i - 1][1],
+              b[0] - handles[i][0],
+              b[1] - handles[i][1],
+              ...b,
+            )
+          else ctx.lineTo(...b)
+        }
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(x, y, drag.start === drag.end ? 6 : 4, 0, Math.PI * 2)
+        if (!handles) {
+          for (const p of points.slice(1, drag.points.length)) ctx.rect(p[0] - 2, p[1] - 2, 4, 4)
+        }
+      }
     }
     ctx.stroke()
     ctx.restore()

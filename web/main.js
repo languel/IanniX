@@ -4,7 +4,7 @@ import { format } from './timing.js'
 import { library } from './library.js'
 import { inspector } from './inspector.js'
 import { interaction } from './interaction.js'
-import { duplicate, withCursors, timeline } from './editing.js'
+import { createObject, duplicate, withCursors, timeline } from './editing.js'
 import {
   objects,
   curveIcon,
@@ -20,6 +20,7 @@ import { Messages } from './messages.js'
 import { network } from './network.js'
 import {
   MousePointer2,
+  Check,
   Play,
   Pause,
   SkipBack,
@@ -406,6 +407,7 @@ async function load(next, mode = 'open', id) {
   }
 }
 async function openScore(next) {
+  interactions.finish()
   if ((dirty || editor?.dirty) && !confirm('Discard unsaved score and script changes?')) return
   if ((await load(next)) && narrow.matches) aside.hidden = true
 }
@@ -509,22 +511,48 @@ function cloneSelection() {
   copy()
   paste()
 }
-const tools = new Map()
-function setTool(name) {
+let activeTool,
+  auto = false
+function setTool(name, withCursor = false, control = pointer) {
+  activeTool?.classList.remove('on')
+  activeTool = control
+  activeTool.classList.add('on')
+  auto = withCursor
   tool = name
-  for (const [key, b] of tools) b.classList.toggle('on', key === name)
   canvas.style.cursor = name === 'Select' ? 'default' : 'crosshair'
 }
-const curveNames = ['Circle', 'Smooth curve', 'Straight curve', 'Equation']
-for (const [name, glyph] of [
-  ['Select', MousePointer2],
-  ['Trigger', objects.trigger],
-  ...curveNames.map((name) => [name, curveIcon(name, true)]),
-]) {
-  tools.set(
-    name,
-    button($('tools'), name, () => setTool(tool === name ? 'Select' : name), glyph),
+function drawingButton(group, mode, glyph, withCursor = false) {
+  const label = mode + (withCursor ? ' with cursor' : '')
+  const b = button(
+    $(group),
+    label,
+    () => {
+      const again = activeTool === b
+      interactions.finish()
+      if (again) return setTool('Select')
+      if (mode === 'Equation') {
+        setTool('Select')
+        const id = String(score.next)
+        if (edit(createObject(mode, id, [0, 0], null, [], withCursor), [id])) inspect('Infos')
+        return
+      }
+      setTool(mode, withCursor, b)
+    },
+    glyph,
   )
+  if (mode === 'Smooth curve' || mode === 'Straight curve')
+    b.title =
+      label +
+      ' · ' +
+      (mode === 'Smooth curve' ? 'Drag or click points' : 'Click points') +
+      ' · Double-click or Esc to finish'
+  return b
+}
+const pointer = drawingButton('tools', 'Select', MousePointer2)
+drawingButton('tools', 'Trigger', objects.trigger)
+for (const name of ['Circle', 'Smooth curve', 'Straight curve', 'Equation']) {
+  drawingButton('tools', name, curveIcon(name, true), true)
+  drawingButton('plainCurves', name, curveIcon(name, false))
 }
 setTool('Select')
 function toggle(group, name, glyph, on = false, callback) {
@@ -543,16 +571,8 @@ function toggle(group, name, glyph, on = false, callback) {
   b.setAttribute('aria-pressed', on)
   return b
 }
-function drawCurveTools(on) {
-  for (const name of curveNames) {
-    const b = tools.get(name)
-    icon(b, curveIcon(name, on))
-    b.title = name + (on ? ' with cursor' : ' without cursor')
-  }
-}
-const auto = toggle('readers', 'Include cursor with new curves', objects.cursor, true, drawCurveTools)
-drawCurveTools(true)
 function addCursor() {
+  interactions.finish()
   const ids = [...selection].filter((id) => score.objects.get(id)?.type === 'curve')
   if (!ids.length) return report('Select a curve first')
   edit(ids.flatMap((id) => ['add cursor auto', 'setCurve current ' + id, 'setPattern current 0 0 1']))
@@ -562,6 +582,7 @@ button(
   $('readers'),
   'Add timeline',
   () => {
+    interactions.finish()
     setTool('Select')
     const { commands, ids } = timeline(score)
     edit(commands, ids)
@@ -604,6 +625,7 @@ toggle('view', 'Grid', Grid2x2, true, (on) => {
 })
 button($('view'), 'Frame score or selection', () => render.fit(time, selection), ScanSearch)
 function undo() {
+  if (interactions.undoPoint()) return
   if (history.length) load(history.at(-1), 'undo')
 }
 function forward() {
@@ -642,6 +664,7 @@ async function snapshot() {
 }
 $('snapshot').onclick = snapshot
 async function openEditor() {
+  interactions.finish()
   const { scriptEditor } = await import('./editor.js')
   editor ??= scriptEditor(
     () => serialize(doc),
@@ -693,13 +716,17 @@ const interactions = interaction(
     time,
     tool,
     lock: lock.classList.contains('on'),
-    auto: auto.classList.contains('on'),
+    auto,
   }),
   select,
   edit,
   selection,
   allowed,
+  () => setTool('Select'),
 )
+button($('draftTools'), 'Finish curve (Enter)', interactions.finish, Check)
+button($('draftTools'), 'Discard curve', interactions.discard, X)
+$('filetools').addEventListener('click', interactions.finish, true)
 window.onkeydown = (e) => {
   if (
     e.defaultPrevented ||
@@ -709,6 +736,15 @@ window.onkeydown = (e) => {
   )
     return
   const mod = e.ctrlKey || e.metaKey
+  if (interactions.drawing) {
+    if (['Escape', 'Enter', 'Backspace', 'Delete'].includes(e.key)) {
+      e.preventDefault()
+      if (e.key === 'Escape' || e.key === 'Enter') interactions.finish()
+      else interactions.undoPoint()
+      return
+    }
+    if (mod && e.key.toLowerCase() === 's') interactions.finish()
+  }
   const action = mod
     ? {
         0: reset,
@@ -744,7 +780,7 @@ window.onkeydown = (e) => {
   }
 }
 window.onbeforeunload = (e) => {
-  if (dirty || editor?.dirty) {
+  if (dirty || editor?.dirty || interactions.drawing) {
     e.preventDefault()
     e.returnValue = true
   }

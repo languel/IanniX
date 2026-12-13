@@ -1,11 +1,29 @@
+import { addPoint, nextPoint, distance } from './drawing.js'
 import { createObject, enclosed, pointCommand } from './editing.js'
 import { nearPoint, overlay } from './overlay.js'
 import { prepare } from './engine.js'
 import { $ } from './ui.js'
 
-export function interaction(canvas, render, read, select, edit, selection, allowed) {
+export function interaction(canvas, render, read, select, edit, selection, allowed, exitTool) {
   const draw = overlay(canvas, render)
-  let drag
+  let drag, draft
+  function finish() {
+    if (!draft) return
+    const { mode, start, points, auto } = draft
+    draft = null
+    drag = null
+    exitTool()
+    if (points.length < 2) return
+    const id = String(read().score.next)
+    edit(createObject(mode, id, start, points.at(-1), points, auto), [id])
+  }
+  function undoPoint() {
+    if (!draft) return false
+    draft.points.pop()
+    if (!draft.points.length) draft = null
+    else draft.end = draft.points.at(-1)
+    return true
+  }
   function coords(e) {
     const p = render.mouse(e.clientX, e.clientY)
     if (allowed.snapX) p.x = Math.round(p.x)
@@ -15,6 +33,11 @@ export function interaction(canvas, render, read, select, edit, selection, allow
   function cancel() {
     if (!drag) return
     const { score } = drag
+    if (draft && drag.count !== undefined) {
+      draft.points.length = drag.count
+      if (!drag.count) draft = null
+      else draft.end = draft.points.at(-1)
+    }
     if (drag.mode === 'move') {
       for (const [o, pos] of drag.initial) o.pos = pos
       prepare(score)
@@ -51,6 +74,18 @@ export function interaction(canvas, render, read, select, edit, selection, allow
     let mode = rotate ? 'rotate' : !flat || e.button === 1 ? 'pan' : tool
     const view = structuredClone(score.view)
     drag = { score, start, x: e.clientX, y: e.clientY, points: [start], view, pointer: e.pointerId }
+    if (mode === 'Straight curve' || mode === 'Smooth curve') {
+      draft ??= { mode, start, points: [], auto: read().auto, end: start }
+      drag.count = draft.points.length
+      const p = nextPoint(draft.points, start, score.view.zoom)
+      if (p === draft.start && drag.count > 1) {
+        addPoint(draft.points, p)
+        finish()
+        return
+      }
+      addPoint(draft.points, start)
+      draft.end = start
+    }
     if (mode === 'Select') {
       const p = render.mouse(e.clientX, e.clientY)
       const curve = selection.size === 1 ? score.objects.get(selection.values().next().value) : null
@@ -88,6 +123,7 @@ export function interaction(canvas, render, read, select, edit, selection, allow
     const p = coords(e)
     $('point').textContent = p.map((v) => v.toFixed(3)).join(' / ')
     if (!drag) {
+      if (draft) draft.end = nextPoint(draft.points, p, score.view.zoom)
       if (tool === 'Select') {
         const o = selection.size === 1 ? score.objects.get(selection.values().next().value) : null
         canvas.style.cursor =
@@ -112,9 +148,13 @@ export function interaction(canvas, render, read, select, edit, selection, allow
         drag.view.rotate[1] + dy * 0.35,
         drag.view.rotate[2],
       ]
-    if (drag.mode === 'Smooth curve') {
-      const last = drag.points.at(-1)
-      if (Math.hypot(last[0] - p[0], last[1] - p[1]) > u * 5) drag.points.push(p)
+    if (draft && drag.count !== undefined) {
+      if (drag.mode === 'Smooth curve') {
+        for (const sample of e.getCoalescedEvents?.() ?? [])
+          addPoint(draft.points, coords(sample), 2 * u)
+        addPoint(draft.points, p, 2 * u)
+      }
+      draft.end = p
     }
     if (drag.mode === 'point') {
       const { curve, index } = drag
@@ -129,9 +169,11 @@ export function interaction(canvas, render, read, select, edit, selection, allow
       render.updateGeometry()
     }
   }
+  canvas.ondblclick = () => finish()
   canvas.onpointercancel = cancel
   canvas.onpointerleave = () => {
     $('point').textContent = ''
+    if (draft && !drag) draft.end = draft.points.at(-1)
   }
   canvas.onpointerup = (e) => {
     if (!drag || drag.pointer !== e.pointerId) return
@@ -155,14 +197,33 @@ export function interaction(canvas, render, read, select, edit, selection, allow
       if (curve.points[index].join() !== before.join()) edit([pointCommand(curve, index)])
       return
     }
-    if (!['Circle', 'Trigger', 'Smooth curve', 'Straight curve', 'Equation'].includes(mode)) return
+    if (draft && mode === draft.mode) {
+      if (distance(start, end) * render.unit > 3) {
+        const p = nextPoint(draft.points, end, score.view.zoom)
+        addPoint(draft.points, p)
+        draft.end = p
+        if (p === draft.start) finish()
+      }
+      return
+    }
+    if (!['Circle', 'Trigger'].includes(mode)) return
     const id = String(score.next)
     edit(createObject(mode, id, start, end, points, auto), [id])
   }
   return {
     cancel,
+    finish,
+    undoPoint,
+    discard() {
+      draft = drag = null
+      exitTool()
+    },
+    get drawing() {
+      return !!draft
+    },
     draw(score, time) {
-      draw(score, selection, drag, time)
+      $('draftTools').hidden = !draft
+      draw(score, selection, draft ?? drag, time)
     },
   }
 }

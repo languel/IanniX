@@ -13,6 +13,8 @@
       <i></i>
       <div id="readers" role="group" aria-label="Cursors"></div>
       <i></i>
+      <div id="plainCurves" role="group" aria-label="Curves without cursors"></div>
+      <i></i>
       <div id="filters" role="group" aria-label="Selection"></div>
       <i></i>
       <div id="view" role="group" aria-label="View and editing"></div>
@@ -25,7 +27,7 @@
       <section id="stage">
         <canvas id="score" tabindex="0" aria-label="Score"></canvas>
         <div id="hud">
-          <span id="name">New score</span><span id="point"></span
+          <span id="name">New score</span><span id="draftTools" hidden></span><span id="point"></span
           ><button id="zoom" title="Reset view (⌘0)">100%</button>
         </div>
         <div id="alert" hidden role="alert"></div>
@@ -160,6 +162,16 @@
         <dd>F</dd>
         <dt>Reset view</dt>
         <dd>⌘0</dd>
+        <dt>Straight curve</dt>
+        <dd>Click successive corners</dd>
+        <dt>Smooth curve</dt>
+        <dd>Drag or click points</dd>
+        <dt>Finish curve</dt>
+        <dd>Double-click, Enter or Esc</dd>
+        <dt>Close loop</dt>
+        <dd>Click first point</dd>
+        <dt>Remove last point</dt>
+        <dd>Backspace</dd>
         <dt>Add cursor</dt>
         <dd>⌘⇧C</dd>
         <dt>Extend selection</dt>

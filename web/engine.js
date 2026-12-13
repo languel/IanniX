@@ -1,6 +1,7 @@
+import { smoothHandles } from './drawing.js'
 import { schedule, phase } from './motion.js'
 export { crossings } from './motion.js'
-import { Vector3, CatmullRomCurve3, CubicBezierCurve3 } from 'three/webgpu'
+import { Vector3, CubicBezierCurve3 } from 'three/webgpu'
 export const vec = ([x = 0, y = 0, z = 0]) => new Vector3(x, y, z)
 function path(o) {
   const origin = vec(o.pos)
@@ -11,8 +12,16 @@ function path(o) {
     )
   }
   let points = o.points.filter(Boolean).map((p) => vec(p).add(origin))
-  if (o.smooth && points.length > 2) points = new CatmullRomCurve3(points).getPoints(points.length * 16)
-  else if (o.points.some((p) => p.length >= 7)) {
+  if (o.smooth && points.length > 2) {
+    const handles = smoothHandles(points.map((p) => p.toArray())).map(vec)
+    points = points.flatMap((p, i) => {
+      if (!i) return [p]
+      const prev = points[i - 1]
+      return new CubicBezierCurve3(prev, prev.clone().add(handles[i - 1]), p.clone().sub(handles[i]), p)
+        .getPoints(16)
+        .slice(1)
+    })
+  } else if (o.points.some((p) => p.length >= 7)) {
     points = points.flatMap((p, i) => {
       const a = o.points[i],
         prev = points[i - 1]
@@ -75,6 +84,8 @@ export function prepare(score) {
     o.length = length
   }
   score.cursors = list.filter((o) => o.type === 'cursor')
+  const attached = new Set(score.cursors.map((c) => c.curve))
+  for (const o of score.curves) o.simple = !attached.has(o.id)
   for (const c of score.cursors) {
     const curve = (c.track = score.objects.get(c.curve))
     c.hits = []
