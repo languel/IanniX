@@ -25,12 +25,27 @@
         <div id="alert" hidden role="alert"></div>
       </section>
       <aside>
+        <div id="divider" title="Resize inspector · Double-click to reset"></div>
         <nav id="tabs"></nav>
         <section id="Files">
           <div class="row">
             <b>Scores</b><span class="spacer"></span>
             <div id="filetools"></div>
-            <input id="file" type="file" accept=".iannix,.nxscore,.js" hidden />
+            <input
+              id="file"
+              type="file"
+              accept=".iannix,.nxscore,.js,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg"
+              multiple
+              hidden
+            />
+            <input id="folder" type="file" webkitdirectory multiple hidden />
+            <input
+              id="artwork"
+              type="file"
+              accept=".svg,.png,.jpg,.jpeg,.webp,.gif,.bmp"
+              multiple
+              hidden
+            />
           </div>
           <div id="tree"></div>
         </section>
@@ -112,10 +127,12 @@
     </footer>
     <dialog id="editor">
       <div class="row">
-        <b>Script editor</b><span class="spacer"></span><button id="run">Run</button
-        ><button id="close">Close</button>
+        <b>Script editor</b><span class="spacer"></span>
+        <div id="editorTools"></div>
+        <button title="Run script (⌘Enter)" id="run">Run</button><button id="close">Close</button>
       </div>
-      <textarea id="code" spellcheck="false"></textarea><output id="error"></output>
+      <div id="code"></div>
+      <output id="error"></output>
     </dialog>
     <dialog id="timer"><button title="Close timer"></button></dialog>
     <dialog id="help">
@@ -135,6 +152,14 @@
         <dd>⌘0</dd>
         <dt>Add cursor</dt>
         <dd>⌘⇧C</dd>
+        <dt>Extend selection</dt>
+        <dd>Shift + click or drag</dd>
+        <dt>Duplicate</dt>
+        <dd>⌘D</dd>
+        <dt>Cut / copy / paste</dt>
+        <dd>⌘X / ⌘C / ⌘V</dd>
+        <dt>Run script</dt>
+        <dd>⌘Enter</dd>
         <dt>Delete selection</dt>
         <dd>Backspace</dd>
         <dt>Undo / redo</dt>

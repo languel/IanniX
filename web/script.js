@@ -1,3 +1,5 @@
+import { hsv } from './colors.js'
+import { pathPoints } from './vector.js'
 import { sampleCurve } from './expressions.js'
 import { glyphs } from './glyphs.js'
 import { getQuickJS, shouldInterruptAfterDeadline } from 'quickjs-emscripten'
@@ -12,14 +14,18 @@ export async function createSession(
   const vm = (await getQuickJS()).newContext()
   vm.runtime.setMemoryLimit(48 * 1024 * 1024)
 
-  function evaluate(code) {
+  function evaluate(code, filename = 'runtime.js') {
     vm.runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + 2500))
-    const result = vm.evalCode(code)
-    if (result.error) throw new Error(result.error.consume((e) => vm.dump(e)).message)
+    const result = vm.evalCode(code, filename)
+    if (result.error) {
+      const error = result.error.consume((e) => vm.dump(e))
+      const line = error?.stack?.match(/score\.iannix:(\d+)/)?.[1]
+      throw Error((line ? 'Line ' + line + ' · ' : '') + (error?.message ?? String(error)))
+    }
     return result.value.consume((v) => vm.getString(v))
   }
   try {
-    const raw = evaluate(`
+    evaluate(`
  var mouseX=0,mouseY=0;
  const __ix={commands:[],parameters:[],overrides:${JSON.stringify(values)},mixer:'',ids:new Set(),props:new Map()};
  Math.random=(()=>{let seed=${seed >>> 0};return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}})()
@@ -43,7 +49,7 @@ export async function createSession(
  }
  const key=cmd+' '+id
  if(cmd.startsWith('set')){
- if(!args.length)return __ix.props.get(key)
+ if(!args.length&&!/\\s$/.test(String(s)))return __ix.props.get(key)
  __ix.props.set(key,args.length===1&&Number.isFinite(+args[0])?+args[0]:args.join(' '))
  }
  __ix.commands.push(line)
@@ -56,8 +62,10 @@ export async function createSession(
  meta(){}, restoreMixer(s){__ix.mixer=String(s)}
  };
  var nx=iannix;
- ${library}
- ${source}
+ "ready"`)
+    evaluate(library + '\n"ready"', 'library.js')
+    evaluate(source + '\n"ready"', 'score.iannix')
+    const raw = evaluate(`
  for(const fn of [typeof askUserForParameters==='function'?'askUserForParameters':'onConfigure',typeof makeWithScript==='function'?'makeWithScript':'onCreate','madeThroughGUI','madeThroughInterfaces','alterateWithScript']){
  if(typeof globalThis[fn]==='function') globalThis[fn]()
  }
@@ -102,6 +110,7 @@ export function parse(commands, existing) {
     colors = existing?.colors ?? new Map(),
     groups = existing?.groups ?? new Map()
   const view = existing?.view ?? { zoom: 100, center: [0, 0, 0], rotate: [0, 0, 0], speed: 1 }
+  const textures = existing?.textures ?? new Map()
   let background = existing?.background,
     current = objects.get(existing?.current),
     lastCurve = existing?.lastCurve,
@@ -133,12 +142,16 @@ export function parse(commands, existing) {
       view[cmd] = triple([target, ...args])
       continue
     }
-    if (cmd === 'registercolor') {
-      colors.set(target, nums)
+    if (cmd === 'registercolor' || cmd === 'registercolorhue') {
+      if (nums.length < 3) colors.delete(target)
+      else colors.set(target, cmd.endsWith('hue') ? hsv(nums) : nums)
       continue
     }
-    if (cmd === 'registertexture' && target === 'background') {
-      background = { box: nums.slice(0, 4), file: args.slice(4).join(' ') }
+    if (cmd === 'registertexture') {
+      const item = { box: nums.slice(0, 4), file: args.slice(4).join(' ') }
+      if (item.file) textures.set(target, item)
+      else textures.delete(target)
+      background = textures.get('background')
       continue
     }
     if (cmd === 'log') continue
@@ -180,6 +193,7 @@ export function parse(commands, existing) {
           objects.delete(o.id)
           for (const c of objects.values()) if (c.curve === o.id) c.curve = id
           if (lastCurve === o.id) lastCurve = id
+          next = Math.max(next, +id + 1)
           o.id = id
           objects.set(id, o)
           break
@@ -257,8 +271,16 @@ export function parse(commands, existing) {
           if (typeof OffscreenCanvas !== 'undefined') o.points = glyphs(o.text, args[1], nums[0])
           else warnings.add('Text outlines need a browser')
           break
+        case 'setpointspath':
+          o.points = pathPoints(args.slice(1).join(' '), nums[0])
+          break
         case 'setpointslines':
-          o.points = args.slice(1).map((p) => p.split(',').map(Number))
+          o.points = args.slice(1).map((p) =>
+            p
+              .split(',')
+              .filter(Boolean)
+              .map((v) => Number(v) * nums[0]),
+          )
           break
         case 'setpointsellipse':
           o.ellipse = nums
@@ -291,17 +313,31 @@ export function parse(commands, existing) {
           o[cmd.slice(3)] = nums[0]
           break
         case 'setcoloractivehue':
+        case 'setcolorinactivehue':
+        case 'setcolormultiplyhue':
+        case 'setcolormultiply':
         case 'setcolorhue':
-          o.hue = nums
-          delete o.color
-          break
         case 'setcolor':
         case 'setcoloractive':
-        case 'setcolorinactive':
-          o[cmd === 'setcolorinactive' ? 'inactive' : 'color'] =
-            colors.get(args[0]) ?? (nums.every(Number.isFinite) ? nums : undefined)
+        case 'setcolorinactive': {
+          const value =
+            nums.length >= 3 && nums.every(Number.isFinite)
+              ? cmd.endsWith('hue')
+                ? hsv(nums)
+                : nums
+              : args.join(' ')
+          if (cmd.includes('multiply')) o.multiply = value
+          else if (cmd.includes('inactive')) o.inactive = value
+          else {
+            o.color = value
+            if (cmd === 'setcolor' || cmd === 'setcolorhue') o.inactive = value
+          }
           break
+        }
         case 'setboundssource':
+          o.boundssourcemode = [3]
+          o.boundssource = nums
+          break
         case 'setboundstarget':
         case 'setboundssourcemode':
         case 'setoffset':
@@ -310,8 +346,9 @@ export function parse(commands, existing) {
         case 'settextureinactive':
           o.inactiveTexture = args[0]
           break
-        case 'settextureactive':
         case 'settexture':
+          o.inactiveTexture = args[0]
+        case 'settextureactive':
           o.texture = args[0]
           break
         case 'setmessage':
@@ -329,6 +366,7 @@ export function parse(commands, existing) {
     objects,
     view,
     background,
+    textures,
     warnings: [...warnings],
     current: current?.id,
     lastCurve,

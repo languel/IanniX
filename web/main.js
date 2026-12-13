@@ -1,3 +1,8 @@
+import { library } from './library.js'
+import { inspector } from './inspector.js'
+import { interaction } from './interaction.js'
+import { duplicate, withCursors, timeline } from './editing.js'
+import { ChartNoAxesGantt } from 'lucide'
 import { parse } from './script.js'
 import { connectMidi } from './midi.js'
 import { Messages } from './messages.js'
@@ -28,14 +33,11 @@ import {
   Info,
   Shapes,
   Settings2,
-  Plus,
-  Download,
   FileMusic,
   FlagTriangleRight,
   Undo2,
   Redo2,
   Scan,
-  Trash2,
   Activity,
 } from 'lucide'
 import { createRenderer } from './render.js'
@@ -43,7 +45,7 @@ import { prepare } from './engine.js'
 import { AudioPreview } from './audio.js'
 import { videoSharing } from './video.js'
 import { empty, append, compile, serialize } from './document.js'
-import { $, el, button, icon, field, row, tabs, report, makeMixer } from './ui.js'
+import { $, el, button, icon, tabs, report, makeMixer } from './ui.js'
 const examples = import.meta.glob('../Examples/*.iannix', {
   query: '?raw',
   eager: true,
@@ -58,12 +60,11 @@ const render = await createRenderer(canvas).catch((e) => {
 $('backend').textContent = render.backend
 const audio = new AudioPreview()
 videoSharing(canvas, render, report)
-let doc,
+let clean,
+  doc,
   score,
-  selected,
   revision = 0,
   tool = 'Select',
-  drag,
   dirty = false
 let time = 0,
   playing = false,
@@ -73,7 +74,8 @@ let time = 0,
 const history = [],
   redo = [],
   logs = []
-const allowed = { trigger: true, curve: true, cursor: true }
+const selection = new Set()
+const allowed = { snapX: true, snapY: true, trigger: true, curve: true, cursor: true }
 const show = tabs(
   $('tabs'),
   ['Files', 'Infos', 'Objects', 'Config'],
@@ -87,7 +89,7 @@ function inspect(tab) {
   show(tab)
 }
 function rebuild() {
-  render.build(score, selected)
+  render.build(score, selection)
 }
 function format(t) {
   const n = Math.floor(t * 1000)
@@ -226,7 +228,7 @@ function tick(now) {
       const next =
         time + (Math.max(0, now - previous) * Math.min(100, Math.max(0, Number($('rate').value)))) / 1000
       try {
-        if (messages.advance(time, next, solo.classList.contains('on'), selected))
+        if (messages.advance(time, next, solo.classList.contains('on'), selection))
           render.updateGeometry()
       } catch (e) {
         play(false)
@@ -237,6 +239,7 @@ function tick(now) {
     previous = now
     osc.flush()
     render.draw(time)
+    interactions.draw(score, time)
     if (document.activeElement !== $('clock')) $('clock').value = format(time)
     if ($('timer').open) $('timer').firstChild.textContent = format(time)
     $('zoom').textContent = Number(score.view.zoom.toFixed(1)) + '%'
@@ -273,7 +276,7 @@ async function load(next, mode = 'open', id) {
       seek(0)
       history.length = redo.length = 0
       $('rate').value = prepared.view.speed.toFixed(3)
-      audio.restore(result.mixer)
+      audio.restore(next.mix ?? result.mixer)
       makeMixer(audio, mixerChanged)
       $('clear').click()
     } else {
@@ -305,13 +308,14 @@ async function load(next, mode = 'open', id) {
     runtime.onerror = (e) => report(e.message)
     score = prepared
     Object.assign(messages, patterns)
+    if (doc?.images !== next.images) render.images(next.images)
     doc = next
-    dirty = mode !== 'open'
-    selected = score.objects.has(id) ? id : undefined
+    if (mode === 'open') clean = { ...doc }
+    dirty = !clean || ['source', 'mix', 'values', 'images'].some((k) => doc[k] !== clean[k])
+    setIds(Array.isArray(id) ? id : [id])
     document.title = 'IanniX / ' + doc.name
     $('name').textContent = doc.name + (dirty ? ' *' : '')
-    for (const b of $('tree').querySelectorAll('button'))
-      b.classList.toggle('on', b.textContent === doc.name)
+    files.highlight()
     refresh(result.parameters)
     rebuild()
     return true
@@ -322,110 +326,74 @@ async function load(next, mode = 'open', id) {
     return false
   }
 }
-function openScore(name, source) {
+async function openScore(next) {
   if (dirty && !confirm('Discard unsaved score changes?')) return
-  load({ name, source, values: {} })
-  if (narrow.matches) aside.hidden = true
+  if ((await load(next)) && narrow.matches) aside.hidden = true
 }
-function edit(commands, id = selected) {
+function edit(commands, id = [...selection]) {
   return load({ ...doc, source: append(doc.source, commands) }, 'edit', id)
 }
-function save() {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([serialize(doc)], { type: 'text/plain' }))
-  a.download = doc.name + '.iannix'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  dirty = false
-  $('name').textContent = doc.name
-}
-button($('filetools'), 'New score', () => openScore('New score', empty), Plus)
-button($('filetools'), 'Open score', () => $('file').click(), FolderOpen)
-button($('filetools'), 'Save score', save, Download)
-$('file').onchange = async (e) => {
-  const f = e.target.files[0]
-  if (f) {
-    let source = await f.text()
-    if (/\.nxscore$/i.test(f.name)) source = append(empty, source.split(/\r?\n/).filter(Boolean))
-    openScore(f.name.replace(/\.(iannix|js|nxscore)$/i, ''), source)
+function saved(key) {
+  if (key === null) {
+    for (const item of [doc, ...history, ...redo]) delete item.key
+    clean = null
+  } else {
+    if (key)
+      for (const item of [doc, ...history, ...redo]) {
+        item.key = key
+        item.name = key.split('/').pop()
+      }
+    clean = { ...doc }
   }
-  e.target.value = ''
+  dirty = !clean
+  document.title = 'IanniX / ' + doc.name
+  $('name').textContent = doc.name + (dirty ? ' *' : '')
 }
+const files = library(() => ({ doc, score, render }), openScore, load, edit, saved)
 const folder = el($('tree'), 'details')
 folder.open = true
 el(folder, 'summary', 'Examples')
 for (const [path, source] of Object.entries(examples)) {
   const name = path.split('/').pop().slice(0, -7)
-  button(folder, name, () => openScore(name, source), FileMusic, name)
+  button(folder, name, () => openScore({ name, source, values: {} }), FileMusic, name)
 }
 function refresh(parameters) {
-  const objects = $('Objects'),
-    info = $('Infos')
-  objects.replaceChildren()
-  info.replaceChildren()
-  row(info, doc.name)
-  for (const k of ['curves', 'cursors', 'triggers']) row(info, k + '  ' + score[k].length)
-  if (score.warnings.length) el(info, 'pre', 'Unsupported commands\n' + score.warnings.join('\n'))
-  for (const { key, label, value, category } of parameters) {
-    field(info, category + ' · ' + label, doc.values[key] ?? value, (v) =>
-      load({ ...doc, values: { ...doc.values, [key]: v } }, 'edit'),
-    )
-  }
-  const o = score.objects.get(selected)
-  if (o) {
-    const title = row(info, o.type + ' ' + o.id)
-    el(title, 'span', '', 'spacer')
-    button(title, 'Delete', remove, Trash2)
-    for (const prop of ['label', 'group'])
-      field(info, prop, o[prop] ?? '', (v) => edit(['set' + prop + ' ' + o.id + ' ' + v]))
-    if (o.type !== 'cursor')
-      o.pos.forEach((x, i) =>
-        field(info, 'XYZ'[i], x, (v) => {
-          const p = o.pos.slice()
-          p[i] = v
-          edit(['setPos ' + o.id + ' ' + p.join(' ')])
-        }),
-      )
-    field(info, 'Size', o.size, (v) => edit(['setSize ' + o.id + ' ' + v]))
-    if (o.type === 'cursor') {
-      field(info, 'Curve', o.curve ?? '', (v) => edit(['setCurve ' + o.id + ' ' + v]))
-      field(info, o.auto ? 'Duration' : 'Speed', o.speed, (v) =>
-        edit(['setSpeed ' + o.id + ' ' + (o.auto ? 'auto ' : '') + v]),
-      )
-      for (const k of ['width', 'depth'])
-        field(info, k, o[k], (v) => edit(['set' + k + ' ' + o.id + ' ' + v]))
-    }
-    if (o.type === 'trigger')
-      field(info, 'Texture', o.texture ?? '', (v) => edit(['setTexture ' + o.id + ' ' + v]))
-    field(info, 'Messages', o.message ?? '', (v) => edit(['setMessage ' + o.id + ' ' + v]))
-  }
-  const list = el(objects, 'div')
-  list.id = 'list'
-  for (const item of score.objects.values()) {
-    const title = item.type + ' ' + item.id + '   ' + (item.label || item.group || '')
-    const b = button(
-      list,
-      title,
-      () => select(item.id),
-      { trigger: CircleDot, cursor: FlagTriangleRight, curve: Spline }[item.type],
-      title,
-    )
-    b.classList.toggle('on', item.id === selected)
-  }
   doc.parameters = parameters
+  inspector({ doc, score, selection, select, edit, remove, cloneSelection, load, allowed, render })
 }
-function select(id) {
-  selected = id
+function setIds(ids) {
+  selection.clear()
+  for (const id of ids) if (score.objects.has(id)) selection.add(id)
+}
+function select(ids) {
+  setIds(ids)
   refresh(doc.parameters)
   rebuild()
-  if (id !== undefined) inspect('Infos')
+  if (selection.size && !narrow.matches) inspect('Infos')
 }
 function remove() {
-  if (selected === undefined) return
-  edit([
-    ...score.cursors.filter((c) => c.curve === selected).map((c) => 'remove ' + c.id),
-    'remove ' + selected,
-  ])
+  if (!selection.size) return
+  edit(
+    withCursors(score, selection)
+      .reverse()
+      .map((o) => 'remove ' + o.id),
+    [],
+  )
+}
+let clipboard = []
+function copy() {
+  clipboard = structuredClone(
+    withCursors(score, selection).map(({ patterns, track, hits, events, path, dist, ...data }) => data),
+  )
+}
+function paste() {
+  if (!clipboard.length) return
+  const { commands, ids } = duplicate(clipboard, score.next)
+  edit(commands, ids)
+}
+function cloneSelection() {
+  copy()
+  paste()
 }
 const tools = new Map()
 function setTool(name) {
@@ -465,11 +433,21 @@ function toggle(group, name, glyph, on = false, callback) {
 }
 const auto = toggle('tools', 'Include cursor with new curves', Activity, true)
 function addCursor() {
-  const o = score.objects.get(selected)
-  if (o?.type !== 'curve') return report('Select a curve first')
-  edit(['add cursor auto', 'setCurve current ' + o.id, 'setPattern current 0 0 1'])
+  const ids = [...selection].filter((id) => score.objects.get(id)?.type === 'curve')
+  if (!ids.length) return report('Select a curve first')
+  edit(ids.flatMap((id) => ['add cursor auto', 'setCurve current ' + id, 'setPattern current 0 0 1']))
 }
 button($('tools'), 'Add cursor to selected curve', addCursor, FlagTriangleRight)
+button(
+  $('tools'),
+  'Add timeline',
+  () => {
+    setTool('Select')
+    const { commands, ids } = timeline(score)
+    edit(commands, ids)
+  },
+  ChartNoAxesGantt,
+)
 const solo = toggle('view', 'Play selected objects only', Scan)
 const lock = toggle('view', 'Lock positions', Lock)
 const snap = toggle('view', 'Snap to grid', Magnet)
@@ -494,21 +472,22 @@ button(
       : document.documentElement.requestFullscreen(),
   Maximize,
 )
+let openEditor
 button(
   $('windows'),
   'Script editor',
-  () => {
-    $('code').value = serialize(doc)
-    $('error').textContent = ''
-    $('editor').showModal()
+  async () => {
+    if (!openEditor) {
+      const { scriptEditor } = await import('./editor.js')
+      openEditor = scriptEditor(
+        () => serialize(doc),
+        (source) => load({ ...doc, source, values: {}, mix: undefined }, 'script'),
+      )
+    }
+    openEditor()
   },
   CodeXml,
 )
-$('close').onclick = () => $('editor').close()
-$('run').onclick = async () => {
-  const source = $('code').value
-  if (await load({ ...doc, source, values: {}, mix: undefined }, 'script')) $('editor').close()
-}
 button(
   $('windows'),
   'Timer',
@@ -535,103 +514,22 @@ function reset() {
   score.view.zoom = 100
 }
 $('zoom').onclick = reset
-function coords(e) {
-  const p = render.mouse(e.clientX, e.clientY)
-  if (snap.classList.contains('on')) p.round()
-  return [p.x, p.y].map((x) => +x.toFixed(4))
-}
-canvas.oncontextmenu = (e) => e.preventDefault()
-canvas.onwheel = (e) => {
-  e.preventDefault()
-  if (score) score.view.zoom = Math.min(2500, Math.max(2, score.view.zoom * Math.exp(e.deltaY * 0.001)))
-}
-canvas.onpointerdown = (e) => {
-  if (!score) return
-  canvas.setPointerCapture(e.pointerId)
-  const rotate = e.button === 2 || e.altKey
-  const flat = score.view.rotate.every((x) => !x)
-  const start = coords(e)
-  let mode = rotate ? 'rotate' : !flat || e.button === 1 ? 'pan' : tool
-  if (mode === 'Select') {
-    const o = render.pick(render.mouse(e.clientX, e.clientY), time, allowed)
-    select(o?.id)
-    mode = o ? 'move' : 'pan'
-    if (o?.type === 'cursor' || lock.classList.contains('on')) mode = 'none'
-  }
-  drag = {
-    mode,
-    start,
-    x: e.clientX,
-    y: e.clientY,
-    points: [start],
-    view: structuredClone(score.view),
-    initial: score.objects.get(selected)?.pos.slice(),
-  }
-}
-canvas.onpointermove = (e) => {
-  if (!score) return
-  const p = coords(e)
-  $('point').textContent = p.map((v) => v.toFixed(3)).join(' / ')
-  if (!drag) return
-  const dx = e.clientX - drag.x,
-    dy = e.clientY - drag.y
-  const u = drag.view.zoom / (10 * canvas.clientWidth)
-  if (drag.mode === 'pan')
-    score.view.center = [drag.view.center[0] - dx * u, drag.view.center[1] + dy * u, 0]
-  if (drag.mode === 'rotate')
-    score.view.rotate = [drag.view.rotate[0] + dx * 0.35, drag.view.rotate[1] + dy * 0.35, 0]
-  if (drag.mode === 'Smooth curve') {
-    const last = drag.points.at(-1)
-    if (Math.hypot(last[0] - p[0], last[1] - p[1]) > u * 5) drag.points.push(p)
-  }
-  if (drag.mode === 'move') {
-    const o = score.objects.get(selected)
-    o.pos = drag.initial.map((x, i) => (i === 2 ? x : x + p[i] - drag.start[i]))
-    prepare(score)
-    render.updateGeometry()
-  }
-}
-canvas.onpointercancel = () => {
-  drag = null
-}
-canvas.onpointerup = (e) => {
-  if (!drag) return
-  const { mode, start, points, initial } = drag
-  drag = null
-  const end = coords(e)
-  const [x, y] = start,
-    dx = end[0] - x,
-    dy = end[1] - y
-  if (mode === 'move') {
-    const o = score.objects.get(selected)
-    if (o && o.pos.join() !== initial.join()) edit(['setPos ' + o.id + ' ' + o.pos.join(' ')])
-    return
-  }
-  if (!tools.has(mode)) return
-  let id = 1
-  while (score.objects.has(String(id))) id++
-  const commands = [
-    'add ' + (mode === 'Trigger' ? 'trigger' : 'curve') + ' ' + id,
-    'setPos current ' + x + ' ' + y,
-  ]
-  if (mode !== 'Trigger') {
-    if (mode === 'Circle') {
-      const radius = Math.hypot(dx, dy) || 1
-      commands.push('setPointsEllipse current ' + radius + ' ' + radius)
-    } else if (mode === 'Equation') {
-      commands.push('setEquation current cartesian 2*cos(t*TWO_PI),sin(2*t*TWO_PI),0')
-    } else if (mode === 'Smooth curve' && points.length > 1) {
-      points
-        .slice(1)
-        .forEach(([a, b], i) =>
-          commands.push('setSmoothPointAt current ' + (i + 1) + ' ' + (a - x) + ' ' + (b - y)),
-        )
-    } else commands.push('setPointAt current 1 ' + (dx || (!dy ? 2 : 0)) + ' ' + dy)
-    if (auto.classList.contains('on'))
-      commands.push('add cursor auto', 'setCurve current ' + id, 'setPattern current 0 0 1')
-  }
-  edit(commands, String(id))
-}
+const interactions = interaction(
+  canvas,
+  render,
+  () => ({
+    score,
+    time,
+    tool,
+    lock: lock.classList.contains('on'),
+    snap: snap.classList.contains('on'),
+    auto: auto.classList.contains('on'),
+  }),
+  select,
+  edit,
+  selection,
+  allowed,
+)
 window.onkeydown = (e) => {
   if (e.target.matches('input,textarea,select') || document.querySelector('dialog[open]:modal')) return
   const mod = e.ctrlKey || e.metaKey
@@ -640,14 +538,25 @@ window.onkeydown = (e) => {
         0: reset,
         ',': () => inspect('Config'),
         z: e.shiftKey ? forward : undo,
-        s: save,
+        s: () => files.save(e.shiftKey),
         o: () => $('file').click(),
-        c: e.shiftKey ? addCursor : null,
+        c: e.shiftKey ? addCursor : copy,
+        a: () => select([...score.objects.keys()]),
+        v: paste,
+        d: cloneSelection,
+        x: () => {
+          copy()
+          remove()
+        },
       }[e.key.toLowerCase()]
     : {
         ' ': () => play(!playing),
         Home: () => seek(0),
-        Escape: () => setTool('Select'),
+        Escape: () => {
+          interactions.cancel()
+          setTool('Select')
+          select([])
+        },
         Delete: remove,
         Backspace: remove,
       }[e.key]
@@ -663,3 +572,17 @@ window.onbeforeunload = (e) => {
   }
 }
 await load({ name: 'New score', source: empty, values: {} })
+
+const divider = $('divider')
+function resizePanel(width) {
+  if (width) aside.style.setProperty('--width', width + 'px')
+  else aside.style.removeProperty('--width')
+  localStorage.setItem('iannix.width', width || '')
+}
+resizePanel(Number(localStorage.getItem('iannix.width')))
+divider.onpointerdown = (e) => divider.setPointerCapture(e.pointerId)
+divider.onpointermove = (e) => {
+  if (divider.hasPointerCapture(e.pointerId))
+    resizePanel(Math.max(300, Math.min(innerWidth * 0.65, innerWidth - e.clientX)))
+}
+divider.ondblclick = () => resizePanel(0)

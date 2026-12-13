@@ -1,0 +1,131 @@
+import { position } from './engine.js'
+import { defaults } from './messages.js'
+
+export function timeline(score) {
+  const id = score.next
+  return {
+    ids: [String(id), String(id + 1)],
+    commands: [
+      'add curve ' + id,
+      'setPointAt current 0 -5 0',
+      'setPointAt current 1 5 0',
+      'add cursor ' + (id + 1),
+      'setWidth current 5',
+      'setCurve current lastCurve',
+      'setBoundsSourceMode current 1',
+      'setMessage current ' + defaults.curve,
+    ],
+  }
+}
+export function createObject(mode, id, start, end, points, auto) {
+  const [x, y] = start,
+    dx = end[0] - x,
+    dy = end[1] - y
+  const commands = [
+    'add ' + (mode === 'Trigger' ? 'trigger' : 'curve') + ' ' + id,
+    'setPos current ' + x + ' ' + y,
+  ]
+  if (mode !== 'Trigger') {
+    if (mode === 'Circle') {
+      const radius = Math.hypot(dx, dy) || 1
+      commands.push('setPointsEllipse current ' + radius + ' ' + radius)
+    } else if (mode === 'Equation') {
+      commands.push('setEquation current cartesian 2*cos(t*2*PI),sin(2*t*2*PI),0')
+    } else if (mode === 'Smooth curve' && points.length > 1) {
+      points
+        .slice(1)
+        .forEach(([a, b], i) =>
+          commands.push(
+            'setSmoothPointAt current ' + (i + 1) + ' ' + (a - x).toFixed(5) + ' ' + (b - y).toFixed(5),
+          ),
+        )
+    } else commands.push('setPointAt current 1 ' + (dx || (!dy ? 2 : 0)) + ' ' + dy)
+    if (auto) commands.push('add cursor auto', 'setCurve current ' + id, 'setPattern current 0 0 1')
+  }
+  return commands
+}
+export function enclosed(score, a, b, allowed, time) {
+  const inside = (x, y) =>
+    x >= Math.min(a[0], b[0]) &&
+    x <= Math.max(a[0], b[0]) &&
+    y >= Math.min(a[1], b[1]) &&
+    y <= Math.max(a[1], b[1])
+  const ids = []
+  for (const o of score.objects.values()) {
+    if (!allowed[o.type]) continue
+    if (o.type === 'curve') {
+      if (o.path.some((p) => inside(p.x, p.y))) ids.push(o.id)
+    } else {
+      const [x, y] = o.type === 'cursor' ? position(o, time).point.toArray() : o.pos
+      if (inside(x, y)) ids.push(o.id)
+    }
+  }
+  return ids
+}
+export function withCursors(score, selection) {
+  const ids = new Set(selection)
+  for (const c of score.cursors) if (ids.has(c.curve)) ids.add(c.id)
+  return [...ids].map((id) => score.objects.get(id)).filter(Boolean)
+}
+export function pointCommand(o, i) {
+  const point = o.points[i]
+  const xyz = point.length === 7 ? [...point.slice(0, 5), 0, ...point.slice(5), 0] : point
+  return [o.smooth ? 'setSmoothPointAt' : 'setPointAt', o.id, i, ...xyz].join(' ')
+}
+export function duplicate(objects, next, dx = 0.5, dy = -0.5) {
+  const commands = []
+  const ids = new Map(objects.map((o) => [o.id, String(next++)]))
+  for (const o of objects
+    .slice()
+    .sort((a, b) => Number(a.type === 'cursor') - Number(b.type === 'cursor'))) {
+    commands.push('add ' + o.type + ' ' + ids.get(o.id))
+    const [x, y, z] = o.pos
+    commands.push('setPos current ' + [x + dx, y + dy, z].join(' '))
+    for (const k of ['label', 'group', 'size', 'message', 'texture', 'triggeroff', 'fire', 'interval']) {
+      if (o[k] !== undefined)
+        commands.push('set' + (k === 'interval' ? 'MessageInterval' : k) + ' current ' + o[k])
+    }
+    if (!o.active) commands.push('setActive current 0')
+    for (const [key, cmd] of [
+      ['color', 'ColorActive'],
+      ['inactive', 'ColorInactive'],
+      ['multiply', 'ColorMultiply'],
+      ['inactiveTexture', 'TextureInactive'],
+      ['mute', 'Mute'],
+      ['solo', 'Solo'],
+    ]) {
+      const v = o[key]
+      if (v !== undefined)
+        commands.push(
+          'set' +
+            cmd +
+            ' current ' +
+            (Array.isArray(v) ? v.join(' ') : typeof v === 'boolean' ? Number(v) : v),
+        )
+    }
+    if (o.type === 'curve') {
+      if (o.ellipse) commands.push('setPointsEllipse current ' + o.ellipse.join(' '))
+      else if (o.equation) {
+        commands.push('setEquation current ' + (o.polar ? 'polar ' : 'cartesian ') + o.equation)
+        for (const [k, v] of Object.entries(o.params))
+          commands.push('setEquationParam current ' + k + ' ' + v)
+        if (o.samples) commands.push('setEquationNbPoints current ' + o.samples)
+      } else o.points.forEach((_, i) => commands.push(pointCommand({ ...o, id: 'current' }, i)))
+    } else if (o.type === 'cursor') {
+      commands.push(
+        'setCurve current ' + (ids.get(o.curve) ?? o.curve),
+        'setPattern current ' + (o.easing || 0) + ' 0 ' + o.pattern.join(' '),
+        'setSpeed current ' + (o.auto ? 'auto ' : '') + o.speed,
+        'setSpeedF current ' + o.factor,
+        'setWidth current ' + o.width,
+        'setDepth current ' + o.depth,
+      )
+      for (const k of ['boundssource', 'boundstarget', 'boundssourcemode', 'offset'])
+        if (o[k])
+          commands.push(
+            'set' + k + ' current ' + o[k].map((n) => (Number.isNaN(n) ? 'end' : n)).join(' '),
+          )
+    }
+  }
+  return { ids: [...ids.values()], commands }
+}

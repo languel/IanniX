@@ -32,10 +32,15 @@ function path(o) {
 }
 export function prepare(score) {
   const list = [...score.objects.values()]
+  score.hasLabels = list.some((o) => o.label)
   score.triggers = list.filter((o) => o.type === 'trigger')
   score.curves = list.filter((o) => o.type === 'curve')
   for (const o of score.curves) {
     o.path = path(o)
+    if (Number.isFinite(o.scale)) {
+      const origin = vec(o.pos)
+      for (const p of o.path) p.sub(origin).multiplyScalar(o.scale).add(origin)
+    }
     let length = 0
     if (o.resize) {
       o.baseSize ??= ['x', 'y'].map((k) => {
@@ -56,6 +61,10 @@ export function prepare(score) {
     if (o.ellipse || o.equation) {
       if (o.ellipse) length = Math.PI * Math.SQRT2 * Math.hypot(...o.ellipse)
       o.dist = o.path.map((_, i) => (length * i) / (o.path.length - 1))
+    }
+    if (o.fixedLength > 0 && length) {
+      o.dist = o.dist.map((d) => (d * o.fixedLength) / length)
+      length = o.fixedLength
     }
     o.bounds = ['x', 'y', 'z'].flatMap((k) =>
       o.path.reduce(
@@ -100,7 +109,10 @@ export function prepare(score) {
         const u = v.dot(delta) / delta.lengthSq()
         if (!(u >= 0 && u <= 1)) continue
         const d = v.addScaledVector(delta, -u)
-        if (Math.abs(d.z) > c.depth / 2 || Math.hypot(d.x, d.y) > c.width / 2) continue
+        const side = new Vector3(-delta.y, delta.x, 0).normalize()
+        if (!side.lengthSq()) side.y = 1
+        const axis = delta.normalize().cross(side)
+        if (Math.abs(d.dot(axis)) > c.depth / 2 || Math.abs(d.dot(side)) > c.width / 2) continue
         const at = (curve.dist[i - 1] + (curve.dist[i] - curve.dist[i - 1]) * u) / curve.length
         if (!c.hits.some((h) => h.t === t && Math.abs(h.at - at) < 1e-6)) c.hits.push({ at, t })
       }
@@ -126,5 +138,33 @@ export function position(c, time) {
   const point = a.clone().lerp(b, (d - curve.dist[i - 1]) / (curve.dist[i] - curve.dist[i - 1] || 1))
   const normal = new Vector3(a.y - b.y, b.x - a.x, 0).normalize()
   if (!normal.lengthSq()) normal.y = 1
-  return { point, normal, ...state }
+  const tangent = b.clone().sub(a).normalize()
+  const binormal = tangent.clone().cross(normal).normalize()
+  return { point, normal, tangent, binormal, ...state }
+}
+
+// Intersect the cursor's finite plane with each other curve. Keep one contact per curve.
+export function collisions(score, c, time) {
+  const { point, normal, tangent, binormal } = position(c, time)
+  if (!tangent) return []
+  const contacts = []
+  for (const o of score.curves) {
+    if (!o.active || o.mute || o === c.track) continue
+    let previous
+    for (let i = 0; i < o.path.length; i++) {
+      const b = o.path[i]
+      const next =
+        (b.x - point.x) * tangent.x + (b.y - point.y) * tangent.y + (b.z - point.z) * tangent.z
+      if (i && next * previous <= 0 && previous !== next) {
+        const hit = o.path[i - 1].clone().lerp(b, previous / (previous - next))
+        const d = hit.clone().sub(point)
+        if (Math.abs(normal.dot(d)) <= c.width / 2 && Math.abs(binormal.dot(d)) <= c.depth / 2) {
+          contacts.push({ curve: o, point: hit })
+          break
+        }
+      }
+      previous = next
+    }
+  }
+  return contacts
 }

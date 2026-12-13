@@ -1,3 +1,5 @@
+import { strokes, tint } from './strokes.js'
+import { rgba, hex } from './colors.js'
 import * as T from 'three/webgpu'
 import { position, vec } from './engine.js'
 const images = import.meta.glob('../Examples/*.{png,jpg}', {
@@ -6,25 +8,9 @@ const images = import.meta.glob('../Examples/*.{png,jpg}', {
   eager: true,
 })
 const rad = Math.PI / 180
-function shade(o, dark, selected) {
-  if (selected) return new T.Color(0xff3366)
-  const rgba = (!o.active && o.inactive) || o.color
-  if (rgba) return new T.Color().setRGB(...rgba.slice(0, 3).map((x) => x / 255), T.SRGBColorSpace)
-  if (o.hue) {
-    const [h, s, v] = o.hue
-    const light = (v / 255) * (1 - s / 510)
-    return new T.Color().setHSL(
-      h / 360,
-      light === 1 || light === 0 ? 0 : (v / 255 - light) / Math.min(light, 1 - light),
-      light,
-      T.SRGBColorSpace,
-    )
-  }
-  return new T.Color({ cursor: 0xff501e, trigger: 0x00b9ff, curve: dark ? 0xffffff : 0x000000 }[o.type])
-}
-function makeLines(scene, points, colors, opacity = 1) {
+function makeLines(scene, points, colors, opacity = 1, channels = 3) {
   const g = new T.BufferGeometry().setFromPoints(points)
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, channels))
   const lines = new T.LineSegments(
     g,
     new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false }),
@@ -46,8 +32,19 @@ export async function createRenderer(canvas) {
   const scene = new T.Scene(),
     root = new T.Group()
   scene.add(root)
+  const assets = new Map()
   const settings = { dark: false, grid: true, labels: true }
   let score, w, h, unit, curveBuffer, cursorBuffer, selected, video
+  const layers = new Map()
+  function layer(o) {
+    if (!o.group) return root
+    if (!layers.has(o.group)) {
+      const group = new T.Group()
+      layers.set(o.group, group)
+      root.add(group)
+    }
+    return layers.get(o.group)
+  }
   const markers = new Map(),
     heads = new Map()
   function resize() {
@@ -59,7 +56,7 @@ export async function createRenderer(canvas) {
   }
   function transform() {
     const { zoom, center, rotate } = score.view
-    unit = (w * 10) / zoom
+    unit = (h * 10) / (1.3 * Math.max(1, zoom))
     camera.left = -w / (2 * unit)
     camera.right = -camera.left
     camera.top = h / (2 * unit)
@@ -67,7 +64,20 @@ export async function createRenderer(canvas) {
     camera.updateProjectionMatrix()
     root.rotation.set(rotate[1] * rad, rotate[0] * rad, rotate[2] * rad, 'XYZ')
     root.position.copy(vec(center).negate().applyEuler(root.rotation))
+    for (const [name, group] of layers) {
+      const params = score.groups.get(name)
+      if (!params) continue
+      const [yaw, pitch, roll] = params.rotate ?? [0, 0, 0]
+      group.rotation.x += (pitch * rad - group.rotation.x) / 6
+      group.rotation.y += (yaw * rad - group.rotation.y) / 6
+      group.rotation.z += (roll * rad - group.rotation.z) / 6
+      group.position.lerp(vec(params.center ?? [0, 0, 0]), 1 / 3)
+      group.scale.setScalar(group.scale.x + ((params.zoom ?? 1) - group.scale.x) / 3)
+    }
     root.updateMatrixWorld(true)
+  }
+  function textureUrl(name) {
+    return assets.get(name) ?? images['../Examples/' + name]
   }
   function build(data, id) {
     score = data
@@ -79,6 +89,7 @@ export async function createRenderer(canvas) {
       o.geometry?.dispose()
     })
     root.clear()
+    layers.clear()
     markers.clear()
     heads.clear()
     const dark = settings.dark
@@ -96,40 +107,49 @@ export async function createRenderer(canvas) {
         )
         for (let j = 0; j < 4; j++) colors.push(...color.toArray())
       }
-      makeLines(root, p, colors, dark ? 0.085 : 0.085)
+      makeLines(root, p, colors, dark ? 0.045 : 0.09)
     }
     if (score.background) {
       const [left, top, right, bottom] = score.background.box
-      const url = images['../Examples/' + score.background.file]
+      const url = textureUrl(score.background.file)
       if (url) {
         const map = new T.TextureLoader().load(url)
         map.colorSpace = T.SRGBColorSpace
         const plane = new T.Mesh(
           new T.PlaneGeometry(right - left, top - bottom),
-          new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide }),
+          new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide, depthWrite: false }),
         )
         plane.position.set((left + right) / 2, (top + bottom) / 2, -0.01)
+        plane.material.transparent = false
+        plane.material.alphaTest = 0.01
         plane.renderOrder = -2
         root.add(plane)
       }
     }
-    const p = [],
-      colors = []
-    for (const o of score.curves) {
-      const color = shade(o, dark, id === o.id).toArray()
-      for (let j = 1; j < o.path.length; j++) {
-        p.push(o.path[j - 1], o.path[j])
-        colors.push(...color, ...color)
-      }
-    }
-    curveBuffer = p.length ? makeLines(root, p, colors, 0.82) : null
+    curveBuffer = strokes(layer, score, id, dark, renderer.getPixelRatio())
     for (const t of score.triggers) {
-      const color = shade(t, dark, id === t.id)
+      const shade = rgba(t, score.colors, dark, id.has(t.id)),
+        color = tint(shade),
+        opacity = shade[3] / 255
       const group = new T.Group()
-      if (video && t.texture === 'syphon') {
+      const name = !t.active && t.inactiveTexture ? t.inactiveTexture : t.texture
+      const texture = score.textures.get(name)
+      const url = texture && textureUrl(texture.file)
+      if (url) {
+        const map = new T.TextureLoader().load(url)
+        map.colorSpace = T.SRGBColorSpace
+        const [left, top, right, bottom] = texture.box
+        const plane = new T.Mesh(
+          new T.PlaneGeometry(right - left, top - bottom),
+          new T.MeshBasicMaterial({ map, side: T.DoubleSide, transparent: true }),
+        )
+        plane.position.set((left + right) / 2, (top + bottom) / 2, 0)
+        group.add(plane)
+      } else if (video && name === 'syphon') {
+        group.userData.live = true
         group.add(
           new T.Mesh(
-            new T.PlaneGeometry((2 * video.image.videoWidth) / video.image.videoHeight, 2),
+            new T.PlaneGeometry(2, 2),
             new T.MeshBasicMaterial({ map: video, side: T.DoubleSide }),
           ),
         )
@@ -145,41 +165,38 @@ export async function createRenderer(canvas) {
                 color,
                 side: T.DoubleSide,
                 transparent: true,
-                opacity: t.active ? 1 : 0.3,
+                opacity,
               }),
             ),
           )
       }
       group.position.copy(vec(t.pos))
       markers.set(t, group)
-      root.add(group)
+      layer(t).add(group)
     }
     const segments = [],
       tints = []
     for (const c of score.cursors) {
-      const color = shade(c, dark, id === c.id)
+      const shade = rgba(c, score.colors, dark, id.has(c.id)),
+        color = tint(shade),
+        opacity = shade[3] / 255
       const geo = new T.BufferGeometry()
       geo.setAttribute('position', new T.Float32BufferAttribute([0, -1, 0, 1, 0, 0, 0, 1, 0], 3))
-      const mesh = new T.Mesh(geo, new T.MeshBasicMaterial({ color, side: T.DoubleSide }))
+      const mesh = new T.Mesh(
+        geo,
+        new T.MeshBasicMaterial({ color, opacity, transparent: true, side: T.DoubleSide }),
+      )
       heads.set(c, mesh)
-      root.add(mesh)
+      layer(c).add(mesh)
       for (let i = 0; i < 8; i++) {
         segments.push(new T.Vector3())
-        tints.push(...color.toArray())
+        tints.push(...color.toArray(), opacity)
       }
     }
-    cursorBuffer = segments.length ? makeLines(root, segments, tints) : null
+    cursorBuffer = segments.length ? makeLines(root, segments, tints, 1, 4) : null
   }
   function updateGeometry() {
-    let i = 0
-    for (const o of score.curves) {
-      for (let j = 1; j < o.path.length; j++)
-        for (let k = j - 1; k <= j; k++) {
-          const p = o.path[k]
-          curveBuffer.setXYZ(i++, p.x, p.y, p.z)
-        }
-    }
-    if (curveBuffer) curveBuffer.needsUpdate = true
+    if (curveBuffer && !curveBuffer()) return build(score, selected)
     for (const [t, marker] of markers) marker.position.copy(vec(t.pos))
   }
   function draw(time) {
@@ -187,20 +204,23 @@ export async function createRenderer(canvas) {
     transform()
     for (const [t, marker] of markers) {
       marker.scale.setScalar((t.size * (t.flash > time ? 12 : 8)) / unit)
-      marker.quaternion.copy(root.quaternion).invert()
+      if (marker.userData.live && video?.image.videoHeight)
+        marker.scale.x *= video.image.videoWidth / video.image.videoHeight
+      marker.parent.getWorldQuaternion(marker.quaternion).invert()
     }
     let i = 0
     for (const [c, mesh] of heads) {
-      const { point, normal, reverse } = position(c, time)
+      const { point, normal, reverse, binormal = new T.Vector3(0, 0, 1) } = position(c, time)
       mesh.position.copy(point)
       mesh.rotation.z = Math.atan2(-normal.x, normal.y) + (reverse ? Math.PI : 0)
       mesh.scale.setScalar((7 * c.size) / unit)
       const a = point.clone().addScaledVector(normal, c.width / 2)
       const b = point.clone().addScaledVector(normal, -c.width / 2)
       const corners = [a.clone(), b.clone(), b, a]
-      corners.forEach((p, j) => (p.z += ((j < 2 ? 1 : -1) * c.depth) / 2))
+      corners.forEach((p, j) => p.addScaledVector(binormal, ((j < 2 ? 1 : -1) * c.depth) / 2))
       for (const j of [0, 1, 1, 2, 2, 3, 3, 0]) {
-        const p = corners[j]
+        const p = corners[j].clone()
+        if (mesh.parent !== root) p.applyMatrix4(mesh.parent.matrix)
         cursorBuffer.setXYZ(i++, p.x, p.y, p.z)
       }
     }
@@ -248,6 +268,24 @@ export async function createRenderer(canvas) {
   return {
     build,
     updateGeometry,
+    textureUrl,
+    images(files = []) {
+      for (const url of assets.values()) URL.revokeObjectURL(url)
+      assets.clear()
+      for (const file of files) this.addImage(file)
+    },
+    addImage(file) {
+      if (assets.has(file.name)) URL.revokeObjectURL(assets.get(file.name))
+      assets.set(file.name, URL.createObjectURL(file))
+    },
+    color: (o) => hex(rgba(o, score.colors, settings.dark)).slice(1),
+    get unit() {
+      return unit
+    },
+    screen(p, o) {
+      const q = p.clone().applyMatrix4((o ? layer(o) : root).matrixWorld)
+      return [w / 2 + q.x * unit, h / 2 - q.y * unit]
+    },
     draw,
     mouse,
     pick,

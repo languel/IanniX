@@ -166,3 +166,65 @@ test('mixer and parameter overrides survive score export', async () => {
   assert.equal(result.mixer, mix)
   assert.equal(result.score.objects.size, 12)
 })
+import { defaults } from './messages.js'
+test('timeline emits curve contacts with normalized coordinates', () => {
+  const s = prepare(
+    parse([
+      'add curve 1',
+      'setPointAt current 1 10 0',
+      'add cursor 2',
+      'setCurve current 1',
+      'setWidth current 5',
+      'setBoundsSource current 0 10 -5 5',
+      'setMessage current ' + defaults.curve,
+      'add curve 3',
+      'setPointAt current 1 10 2',
+      'add curve 4',
+      'setPos current 0 5',
+      'setPointAt current 1 10 0',
+    ]),
+  )
+  const packets = []
+  const m = new Messages((url, args) => packets.push(args))
+  m.attach(s)
+  m.advance(0, 5)
+  assert.equal(packets.length, 1)
+  assert.deepEqual(packets[0].slice(0, 4), [3, '', 0.5, 0.6])
+  assert.deepEqual(packets[0].slice(-3), [5, 1, 0])
+})
+test('score errors report original lines', async () => {
+  await assert.rejects(execute(lib, 'function makeWithScript(){\n missingCommand()\n}'), /Line 2/)
+  await assert.rejects(execute(lib, 'function makeWithScript(){\n var t=;\n}'), /Line 2/)
+})
+import { pathPoints } from './vector.js'
+test('SVG absolute, relative, quadratic, arc and closing segments', () => {
+  const pts = pathPoints('M0 0h10v10q-5 10 -10 0z', 0.5)
+  assert.deepEqual(pts[1], [5, -0, 0])
+  assert.deepEqual(pts[2], [5, -5, 0])
+  assert.equal(pts[3].length, 9)
+  assert.deepEqual(pts.at(-1), pts[0])
+  assert.ok(pathPoints('M0 0A2 2 0 0 0 4 0').length > 2)
+})
+
+import { rgba } from './colors.js'
+test('registered and theme colors, HSV, inactive color and alpha multiplication', () => {
+  const s = parse([
+    'add curve 1',
+    'setColorActive current _voice',
+    'registerColorHue darktheme_voice 120 255 200 128',
+    'setColorInactiveHue current 240 255 255 60',
+    'setColorMultiply current 255 255 128 255',
+  ])
+  const o = s.objects.get('1')
+  assert.deepEqual(rgba(o, s.colors, true), [0, 200, 0, 128])
+  o.active = false
+  assert.deepEqual(rgba(o, s.colors, true), [0, 0, 128, 60])
+})
+
+test('direct group camera transforms leave global view untouched', async () => {
+  const { direct } = await import('./messages.js')
+  const s = parse(['rotate 1 2 3', 'zoom pulsar 2'])
+  direct(s, 'rotate', ['pulsar', 0, -70, 15])
+  assert.deepEqual(s.groups.get('pulsar'), { rotate: [0, -70, 15], zoom: 2 })
+  assert.deepEqual(s.view.rotate, [1, 2, 3])
+})

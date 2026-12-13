@@ -117,3 +117,30 @@ export function makeMixer(audio, changed) {
     }
   })
 }
+
+export function ask(title, value, action, hint = '') {
+  return new Promise((resolve) => {
+    const dialog = el(document.body, 'dialog', '', 'ask')
+    const form = el(dialog, 'form')
+    form.method = 'dialog'
+    const label = el(form, 'label', title)
+    const input = el(label, 'input')
+    input.value = value
+    input.required = true
+    input.setAttribute('aria-label', title)
+    input.autocomplete = 'off'
+    if (hint) el(form, 'small', hint)
+    const actions = el(form, 'div')
+    const cancel = button(actions, 'Cancel', () => dialog.close())
+    cancel.type = 'button'
+    const ok = button(actions, action)
+    ok.type = 'submit'
+    ok.value = 'ok'
+    dialog.onclose = () => {
+      resolve(dialog.returnValue === 'ok' ? input.value : null)
+      dialog.remove()
+    }
+    dialog.showModal()
+    input.select()
+  })
+}

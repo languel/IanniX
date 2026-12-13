@@ -1,6 +1,8 @@
 import { expression, sampleCurve } from './expressions.js'
-import { position, crossings, prepare } from './engine.js'
+import { position, crossings, prepare, collisions } from './engine.js'
 export const defaults = {
+  curve:
+    '20, osc://ip_out:port_out/curve collision_curve_id collision_curve_group_id collision_value_x collision_value_y collision_value_z collision_xPos collision_yPos collision_zPos',
   cursor:
     '20, osc://ip_out:port_out/cursor cursor_id cursor_group_id cursor_value_x cursor_value_y cursor_value_z cursor_xPos cursor_yPos cursor_zPos',
   trigger:
@@ -39,7 +41,7 @@ function globalValues(score, time) {
     nb_curves: score.curves.length,
   }
 }
-export function values(score, c, time, t) {
+export function values(score, c, time, t, contact) {
   const state = position(c, time)
   const env = globalValues(score, time)
   const source = c.bounds ?? [-10, 10, -10, 10, -10, 10]
@@ -58,6 +60,12 @@ export function values(score, c, time, t) {
       env[prefix + '_value_' + axis] = a + ((p[i] - lo) / (hi - lo || 0.0001)) * (b - a)
     }
   }
+  if (contact) {
+    add(contact.curve, contact.point.toArray(), 'collision')
+    env.collision_curve_id = env.collision_id
+    env.collision_curve_group_id = env.collision_group_id
+    env.collision_curve_label = env.collision_label
+  }
   add(c, state.point.toArray(), 'cursor')
   env.cursor_time_percent = state.fraction ?? 0
   env.cursor_time = (state.fraction ?? 0) * (c.track?.length || 0)
@@ -72,9 +80,18 @@ export function values(score, c, time, t) {
 
 export function direct(score, cmd, args) {
   const [id, key, value] = args
-  if (cmd === 'rotate') {
-    const angles = args.slice(-3).map(Number)
-    if (angles.length === 3 && angles.every(Number.isFinite)) score.view.rotate = angles
+  if (['rotate', 'center', 'zoom'].includes(cmd)) {
+    const n = cmd === 'zoom' ? 1 : 3
+    const vals = args.slice(-n).map(Number)
+    if (vals.length !== n || !vals.every(Number.isFinite)) return false
+    const value = n === 1 ? vals[0] : vals
+    if (args.length === n) score.view[cmd] = value
+    else {
+      const name = String(args[0])
+      const group = score.groups.get(name) ?? {}
+      group[cmd] = value
+      score.groups.set(name, group)
+    }
     return false
   }
   const o = score.objects.get(String(id))
@@ -123,8 +140,13 @@ export class Messages {
   attach(score) {
     this.score = score
     this.reset()
-    for (const o of [...score.cursors, ...score.triggers])
-      o.patterns = compilePattern(o.message ?? defaults[o.type])
+    this.hasSolo = [...score.objects.values()].some((o) => o.solo)
+    for (const o of [...score.cursors, ...score.triggers]) {
+      const pattern = o.message ?? defaults[o.type]
+      o.patterns = compilePattern(pattern)
+      if (o.interval !== undefined) o.patterns.ms = o.interval
+      o.collision = pattern.includes('collision_')
+    }
   }
   transport(status, time, verbose) {
     if (this.score)
@@ -136,15 +158,25 @@ export class Messages {
   advance(from, to, solo, selected) {
     const score = this.score
     this.changed = false
+    const chosen = (o) => (selected instanceof Set ? selected.has(o.id) : o.id === selected)
+    const audible = (o) => o && !o.mute && (!this.hasSolo || o.solo) && (!solo || chosen(o))
     for (const c of score.cursors) {
-      if (!c.active || !c.patterns.actions.length || (solo && c.id !== selected) || !c.period) continue
+      if (
+        !c.active ||
+        !c.patterns.actions.length ||
+        !(audible(c) || (!c.mute && audible(c.track))) ||
+        !c.period
+      )
+        continue
       const elapsed = (to - (this.last.get(c) ?? -Infinity)) * 1000
       if (elapsed < c.patterns.ms || (!c.repeat && from >= c.period + c.delay)) continue
       this.last.set(c, to)
-      this.emit(c, values(score, c, to))
+      if (c.collision) {
+        for (const contact of collisions(score, c, to)) this.emit(c, values(score, c, to, null, contact))
+      } else this.emit(c, values(score, c, to))
     }
     for (const { time, c, t } of crossings(score, from, to)) {
-      if (solo && ![c.id, t.id].includes(selected)) continue
+      if (t.mute || c.mute || !(audible(c) || audible(t) || audible(c.track))) continue
       if ((time - (this.last.get(t) ?? -Infinity)) * 1000 < t.patterns.ms) continue
       this.last.set(t, time)
       t.flash = time + 0.125

@@ -1,0 +1,171 @@
+import { createObject, enclosed, pointCommand } from './editing.js'
+import { nearPoint, overlay } from './overlay.js'
+import { prepare } from './engine.js'
+import { $ } from './ui.js'
+
+export function interaction(canvas, render, read, select, edit, selection, allowed) {
+  const draw = overlay(canvas, render)
+  let drag
+  function coords(e) {
+    const p = render.mouse(e.clientX, e.clientY)
+    const { snap } = read()
+    if (snap) {
+      if (allowed.snapX) p.x = Math.round(p.x)
+      if (allowed.snapY) p.y = Math.round(p.y)
+    }
+    return [p.x, p.y].map((v) => +v.toFixed(5))
+  }
+  function cancel() {
+    if (!drag) return
+    const { score } = drag
+    if (drag.mode === 'move') {
+      for (const [o, pos] of drag.initial) o.pos = pos
+      prepare(score)
+      render.updateGeometry()
+    }
+    if (drag.mode === 'point') {
+      drag.curve.points[drag.index] = drag.before
+      prepare(score)
+      render.updateGeometry()
+    }
+    drag = null
+  }
+  canvas.oncontextmenu = (e) => e.preventDefault()
+  canvas.onwheel = (e) => {
+    e.preventDefault()
+    const { score } = read()
+    if (!score) return
+    const { view } = score
+    const prev = view.zoom
+    view.zoom = Math.min(2500, Math.max(2, prev * Math.exp(e.deltaY * 0.001)))
+    if (view.rotate.every((v) => !v)) {
+      const p = render.mouse(e.clientX, e.clientY)
+      view.center[0] += (p.x - view.center[0]) * (1 - view.zoom / prev)
+      view.center[1] += (p.y - view.center[1]) * (1 - view.zoom / prev)
+    }
+  }
+  canvas.onpointerdown = (e) => {
+    const { score, tool, time, lock } = read()
+    if (!score || drag) return
+    canvas.setPointerCapture(e.pointerId)
+    const rotate = e.button === 2 || e.altKey
+    const flat = score.view.rotate.every((x) => !x)
+    const start = coords(e)
+    let mode = rotate ? 'rotate' : !flat || e.button === 1 ? 'pan' : tool
+    const view = structuredClone(score.view)
+    drag = { score, start, x: e.clientX, y: e.clientY, points: [start], view, pointer: e.pointerId }
+    if (mode === 'Select') {
+      const p = render.mouse(e.clientX, e.clientY)
+      const curve = selection.size === 1 ? score.objects.get(selection.values().next().value) : null
+      const index = lock || !allowed.curve ? -1 : nearPoint(curve, p, render.unit)
+      if (index >= 0 && !e.shiftKey) {
+        Object.assign(drag, { mode: 'point', curve, index, before: curve.points[index].slice() })
+        return
+      }
+      const o = render.pick(p, time, allowed)
+      if (e.shiftKey) {
+        if (o) {
+          const ids = new Set(selection)
+          if (ids.has(o.id)) ids.delete(o.id)
+          else ids.add(o.id)
+          select([...ids])
+          mode = 'none'
+        } else mode = 'box'
+      } else {
+        if (!o || !selection.has(o.id)) select(o ? [o.id] : [])
+        mode = o ? (lock ? 'none' : 'move') : 'pan'
+      }
+    }
+    drag.mode = mode
+    if (mode === 'move')
+      drag.initial = new Map(
+        [...selection]
+          .map((id) => score.objects.get(id))
+          .filter((o) => o && o.type !== 'cursor')
+          .map((o) => [o, o.pos.slice()]),
+      )
+  }
+  canvas.onpointermove = (e) => {
+    const { score, tool } = read()
+    if (!score) return
+    const p = coords(e)
+    $('point').textContent = p.map((v) => v.toFixed(3)).join(' / ')
+    if (!drag) {
+      if (tool === 'Select') {
+        const o = selection.size === 1 ? score.objects.get(selection.values().next().value) : null
+        canvas.style.cursor =
+          nearPoint(o, render.mouse(e.clientX, e.clientY), render.unit) >= 0 ? 'move' : 'default'
+      }
+      return
+    }
+    if (score !== drag.score || drag.pointer !== e.pointerId) return
+    drag.end = p
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y
+    const u = drag.view.zoom / (10 * canvas.clientWidth)
+    if (drag.mode === 'pan')
+      score.view.center = [
+        drag.view.center[0] - dx * u,
+        drag.view.center[1] + dy * u,
+        drag.view.center[2],
+      ]
+    if (drag.mode === 'rotate')
+      score.view.rotate = [
+        drag.view.rotate[0] + dx * 0.35,
+        drag.view.rotate[1] + dy * 0.35,
+        drag.view.rotate[2],
+      ]
+    if (drag.mode === 'Smooth curve') {
+      const last = drag.points.at(-1)
+      if (Math.hypot(last[0] - p[0], last[1] - p[1]) > u * 5) drag.points.push(p)
+    }
+    if (drag.mode === 'point') {
+      const { curve, index } = drag
+      curve.points[index].splice(0, 2, p[0] - curve.pos[0], p[1] - curve.pos[1])
+      prepare(score)
+      render.updateGeometry()
+    }
+    if (drag.mode === 'move') {
+      for (const [o, initial] of drag.initial)
+        o.pos = initial.map((x, i) => (i === 2 ? x : +(x + p[i] - drag.start[i]).toFixed(5)))
+      prepare(score)
+      render.updateGeometry()
+    }
+  }
+  canvas.onpointercancel = cancel
+  canvas.onpointerleave = () => {
+    $('point').textContent = ''
+  }
+  canvas.onpointerup = (e) => {
+    if (!drag || drag.pointer !== e.pointerId) return
+    const { mode, start, points, initial, curve, index, before, score } = drag
+    drag = null
+    const { time, auto, score: current } = read()
+    if (current !== score) return
+    const end = coords(e)
+    if (mode === 'box') {
+      select([...selection, ...enclosed(score, start, end, allowed, time)])
+      return
+    }
+    if (mode === 'move') {
+      const commands = []
+      for (const [o, prev] of initial)
+        if (o.pos.join() !== prev.join()) commands.push('setPos ' + o.id + ' ' + o.pos.join(' '))
+      if (commands.length) edit(commands)
+      return
+    }
+    if (mode === 'point') {
+      if (curve.points[index].join() !== before.join()) edit([pointCommand(curve, index)])
+      return
+    }
+    if (!['Circle', 'Trigger', 'Smooth curve', 'Straight curve', 'Equation'].includes(mode)) return
+    const id = String(score.next)
+    edit(createObject(mode, id, start, end, points, auto), [id])
+  }
+  return {
+    cancel,
+    draw(score, time) {
+      draw(score, selection, drag, time)
+    },
+  }
+}
