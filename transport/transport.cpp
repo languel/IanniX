@@ -42,6 +42,33 @@ UiBool    Transport::timerOk = false;
 UiTimer*  Transport::bigTimer = 0;
 UiEditor* Transport::editor   = 0;
 
+#ifdef Q_OS_MAC
+namespace {
+class SpeakerButton final : public QPushButton {
+public:
+    using QPushButton::QPushButton;
+    void paintEvent(QPaintEvent *event) override {
+        QPushButton::paintEvent(event);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.translate(width()/2., height()/2.);
+        const QColor color = palette().color(QPalette::ButtonText);
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawPolygon(QPolygonF({{-9,-3},{-6,-3},{-1,-7},{-1,7},{-6,3},{-9,3}}));
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(color, 1.6, Qt::SolidLine, Qt::RoundCap));
+        if (isChecked()) {
+            for (int r : {5,9}) p.drawArc(QRectF(-r,-r,2*r,2*r), -42*16, 84*16);
+        } else {
+            p.drawLine(3,-3,9,3);
+            p.drawLine(3,3,9,-3);
+        }
+    }
+};
+}
+#endif
+
 Transport::Transport(QWidget *parent) :
     QWidget(parent),
     ui(new Ui::Transport) {
@@ -61,6 +88,14 @@ Transport::Transport(QWidget *parent) :
     editor   = new UiEditor();
     about    = new UiAbout();
 
+#ifdef Q_OS_MAC
+    auto *speaker = new SpeakerButton(this);
+    speaker->setObjectName("previewSpeaker");
+    speaker->setFixedSize(34, 34);
+    speaker->setStyleSheet("QPushButton { border-radius: 17px; padding: 0; }");
+    speaker->setCheckable(true);
+    ui->horizontalLayout_4->insertWidget(2, speaker);
+#endif
     applyTransportIcons();
     // Queued so UiTheme::apply() has run before we read the settled theme.
     connect(&Application::colorTheme, &UiBool::triggered, this, [this](bool) { applyTransportIcons(); }, Qt::QueuedConnection);

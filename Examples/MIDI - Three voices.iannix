@@ -1,0 +1,40 @@
+// Choose Internal in Config > Audio to listen on macOS.
+function askUserForParameters() {}
+function makeWithScript() {
+    run("clear");
+    run("center 0 0");
+    run("zoom 100");
+    run("rotate 0 0 0");
+    var id = 100;
+    function line(channel, y, notes, duration, hue) {
+        run("add curve " + channel);
+        run("setPos current -4 " + y);
+        run("setPointAt current 1 8 0");
+        run("add cursor " + (20+channel));
+        run("setCurve current lastCurve");
+        run("setWidth current 0.6");
+        run("setSpeed current auto 4");
+        run("setPattern current 0 0 1");
+        for (var n=0; n<notes.length; n++) {
+            if (!notes[n]) continue;
+            run("add trigger " + id++);
+            run("setPos current " + (-3.75 + n*8/notes.length) + " " + y);
+            run("setColorHue current " + hue + " 180 240 255");
+            run("setMessage current 1, midi://midi_out/note " + channel + " " + notes[n] + " 82 " + duration);
+        }
+    }
+    line(1, 1, [60,67,74,76,0,71,67,64,62,69,76,79,0,74,69,64], 0.42, 170);
+    line(2, 0, [36,43,38,45], 0.85, 35);
+    line(10,-1,[36,42,38,42,36,42,38,46], 0.18, 290);
+}
+function madeThroughGUI() {
+//GUI: NEVER EVER REMOVE THIS LINE
+    if (nx.restoreMixer) nx.restoreMixer("1,40,0,13,100,64,0,33,100,64,0" + Array(15).join(",0,100,64,0"));
+//GUI: NEVER EVER REMOVE THIS LINE
+}
+function madeThroughInterfaces() {
+//INTERFACES: NEVER EVER REMOVE THIS LINE
+//INTERFACES: NEVER EVER REMOVE THIS LINE
+}
+function alterateWithScript() {}
+function onIncomingMessage() {}

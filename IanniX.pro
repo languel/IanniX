@@ -185,6 +185,10 @@ macx {
 macx {
     DEFINES           += SYPHON_INSTALLED
     OBJECTIVE_SOURCES += interfaces/interfacesyphon.mm
+    OBJECTIVE_SOURCES += interfaces/applesynth.mm
+    SOURCES += interfaces/audiopreview.cpp
+    HEADERS += interfaces/audiopreview.h interfaces/internalsynth.h
+    LIBS += -framework AVFoundation -framework AudioToolbox
     SYPHON_DIR         = $$PWD/frameworks
     LIBS              += -framework Cocoa -F$$SYPHON_DIR -framework Syphon
     QMAKE_CXXFLAGS    += -F$$SYPHON_DIR

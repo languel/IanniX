@@ -47,6 +47,7 @@ public:
     QString initialContent;
     bool skipClose;
 public slots:
+    void restoreMixer(const QString &settings);
     void askFileOpen();
     void askFileOpen(bool mode);
     void askFileSave();

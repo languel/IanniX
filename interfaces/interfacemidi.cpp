@@ -24,6 +24,11 @@
 #include "interfacemidi.h"
 #include "ui_interfacemidi.h"
 
+#ifdef Q_OS_MAC
+#include "interfaces/audiopreview.h"
+#endif
+#include <QTimer>
+
 UiBool  InterfaceMidi::syncTransportIn  = true;
 UiBool  InterfaceMidi::syncTransportOut = true;
 QString InterfaceMidi::portInName    = "from_iannix";
@@ -156,20 +161,46 @@ bool InterfaceMidi::send(const Message &_message, QStringList *messageSent) {
         message.setMidiValue(1, message.getMidiValue(1)*127.);
 
 
-    if((command == "/note") || (command == "/notef")) {
-        message.setMidiValue(1, message.getMidiValue(1), getNoteName(message.getMidiValue(1)));
+    const auto value = [&](int index, int limit = 127) {
+        return qBound(0, int(message.getMidiValue(index)), limit);
+    };
+    int status, a = value(1), b = 0, duration = 0;
+    if(command == "/note" || command == "/notef") {
+        b = value(2);
+        status = b ? STATUS_NOTEON : STATUS_NOTEOFF;
+        duration = int(qBound(0., message.getMidiValue(3)*1000., double(INT_MAX)));
+        message.setMidiValue(1, a, getNoteName(a));
         message.setMidiValue(3, message.getMidiValue(3), QString("%1 s.").arg(message.getMidiValue(3)));
-        sendNote(portname, channel, message.getMidiValue(1), message.getMidiValue(2));
-        qreal duration = message.getMidiValue(3) * 1000.;
-        if(duration > 0)
-            new ExtMidiNoteOff(this, portname, channel, message.getMidiValue(1), duration);
+    } else if(command == "/cc" || command == "/ccf") {
+        status = STATUS_CTLCHG;
+        b = value(2);
+    } else if(command == "/pgm" || command == "/pgmf") {
+        status = STATUS_PROGRAM;
+    } else if(command == "/bend" || command == "/bendf") {
+        status = STATUS_BEND;
+        const int bend = value(1, 0x3fff);
+        a = bend & 127;
+        b = bend >> 7;
+    } else return false;
+
+    const int ch = channel - 1;
+    bool external = portname != "internal";
+#ifdef Q_OS_MAC
+    if(auto *audio = AudioPreview::instance()) {
+        audio->send(status | ch, a, b, duration);
+        external &= audio->external();
     }
-    else if((command == "/cc") || (command == "/ccf"))
-        sendCC  (portname, channel, message.getMidiValue(1), message.getMidiValue(2));
-    else if((command == "/pgm") || (command == "/pgmf"))
-        sendPGM (portname, channel, message.getMidiValue(1));
-    else if((command == "/bend") || (command == "/bendf"))
-        sendBend(portname, channel, message.getMidiValue(1));
+#endif
+    if(external) {
+        std::vector<unsigned char> bytes = {quint8(status | ch), quint8(a)};
+        if(status != STATUS_PROGRAM) bytes.push_back(quint8(b));
+        sendExternal(portname, bytes);
+        // Release on the original destination even if routing changes mid-note.
+        if(status == STATUS_NOTEON && duration > 0)
+            QTimer::singleShot(duration, Qt::PreciseTimer, this, [this,portname,ch,a] {
+                sendExternal(portname, {quint8(STATUS_NOTEOFF | ch), quint8(a), 0});
+            });
+    }
 
     //Log in console
     MessageManager::logSend(message, messageSent);
@@ -177,80 +208,21 @@ bool InterfaceMidi::send(const Message &_message, QStringList *messageSent) {
     return true;
 }
 
-void InterfaceMidi::sendNote(const QString & portname, quint8 channel, qreal _note, qreal _velocity) {
-    std::vector<unsigned char> message;
-    quint16 note     = qBound(0, (int)_note,     127);
-    quint16 velocity = qBound(0, (int)_velocity, 127);
-
-    note = (note > 0x7f) ? 0x7f : note;
-    velocity = (velocity > 0x7f) ? 0x7f : velocity;
-
-    if(velocity > 0)
-        message.push_back(STATUS_NOTEON + ((channel-1) & MASK_CHANNEL));
-    else
-        message.push_back(STATUS_NOTEOFF + ((channel-1) & MASK_CHANNEL));
-
-    message.push_back(note & MASK_SAFETY);
-    message.push_back(velocity & MASK_SAFETY);
-
-    if((message.size() > 0) && (portOut.contains(portname))) {
+void InterfaceMidi::sendExternal(const QString &port, std::vector<unsigned char> bytes) {
+    if(auto *output = portOut.value(port)) {
         try {
-            portOut.value(portname)->sendMessage(&message);
-        } catch (RtError& err) { }
+            output->sendMessage(&bytes);
+        } catch (RtError&) {}
     }
 }
-void InterfaceMidi::sendCC(const QString & portname, quint8 channel, quint16 controller, qreal _value) {
-    std::vector<unsigned char> message;
-    quint16 value = qBound(0, (int)_value, 127);
 
-    controller = (controller > 0x7f) ? 0x7f : controller;
-    value      = (value > 0x7f) ? 0x7f : value;
-
-    // Controller: 0xB0 + channel, ctl, val
-    message.push_back(STATUS_CTLCHG + ((channel-1) & MASK_CHANNEL));
-    message.push_back(controller & MASK_SAFETY);
-    message.push_back(value & MASK_SAFETY);
-
-    if((message.size() > 0) && (portOut.contains(portname))) {
-        try {
-            portOut.value(portname)->sendMessage(&message);
-        } catch (RtError& err) { }
-    }
-}
-void InterfaceMidi::sendPGM(const QString & portname, quint8 channel, quint16 program) {
-    std::vector<unsigned char> message;
-    program = (program > 0x7f) ? 0x7f : program;
-
-    // Program: 0xC0 + channel, pgm
-    message.push_back(STATUS_PROGRAM + ((channel-1) & MASK_CHANNEL));
-    message.push_back(program & MASK_SAFETY);
-
-    if((message.size() > 0) && (portOut.contains(portname))) {
-        try {
-            portOut.value(portname)->sendMessage(&message);
-        } catch (RtError& err) {  }
-    }
-}
-void InterfaceMidi::sendBend(const QString & portname, quint8 channel, qreal _bendvalue) {
-    std::vector<unsigned char> message;
-    quint16 bendvalue = _bendvalue;
-    bendvalue = (bendvalue > 0x3fff) ? 0x3fff : bendvalue;
-
-    // Bend: 0xE0 + channel, 7LeastSigBits, 7MostSigBits
-    quint8 lsb = 0x7f & bendvalue;
-    quint8 msb = 0x7f & (bendvalue >> 7);
-
-    message.push_back(STATUS_BEND + ((channel-1) & MASK_CHANNEL));
-    message.push_back(lsb & MASK_SAFETY);
-    message.push_back(msb & MASK_SAFETY);
-
-    if((message.size() > 0) && (portOut.contains(portname))) {
-        try {
-            portOut.value(portname)->sendMessage(&message);
-        } catch (RtError& err) { }
-    }
-}
 void InterfaceMidi::networkSynchro(bool start) {
+#ifdef Q_OS_MAC
+    if(auto *audio = AudioPreview::instance()) {
+        if(!start) audio->panic();
+        if(!audio->external()) return;
+    }
+#endif
     if(syncTransportOut) {
         if(start) {
             sendSPPTime(Transport::timeLocal);

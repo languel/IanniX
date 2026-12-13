@@ -22,6 +22,10 @@
 */
 
 #include "iannix.h"
+#ifdef Q_OS_MAC
+#include "interfaces/audiopreview.h"
+#endif
+
 
 IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     ApplicationCurrent(parent) {
@@ -133,6 +137,9 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
     MessageManager::addNetworkInterface(MessagesTypeSyphon, render->interfaceSyphon);
 #endif
     inspector->addInterfaces();
+#ifdef Q_OS_MAC
+    AudioPreview::instance()->bindSpeaker(transport->findChild<QPushButton*>("previewSpeaker"));
+#endif
 
     //Message script engine
     QScriptValue messageScript = messageScriptEngine.globalObject();

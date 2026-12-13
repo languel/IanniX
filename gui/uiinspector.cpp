@@ -26,6 +26,10 @@
 #include "objects/nxdocument.h"
 #include "ui_uiinspector.h"
 
+#ifdef Q_OS_MAC
+#include "interfaces/audiopreview.h"
+#endif
+
 UiInspector::UiInspector(QWidget *parent) :
     QWidget(parent),
     ui(new Ui::UiInspector) {
@@ -233,6 +237,10 @@ void UiInspector::addEquationTemplate(const QString &text, const QString &valeur
 }
 
 void UiInspector::addInterfaces() {
+#ifdef Q_OS_MAC
+    ui->ssTabConfig->insertTab(ui->ssTabConfig->indexOf(ui->ssTabConfigMIDI)+1,
+                               new AudioPreview(this), tr("AUDIO"));
+#endif
     QHashIterator<MessagesType, NetworkInterface*> interfacesIterator(MessageManager::interfaces);
     while (interfacesIterator.hasNext()) {
         interfacesIterator.next();

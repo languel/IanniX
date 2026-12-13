@@ -42,11 +42,30 @@ NxDocument::NxDocument(ApplicationCurrent *parent, UiFileItem *_fileItem) :
 }
 
 
+#ifdef Q_OS_MAC
+#include "interfaces/audiopreview.h"
+#endif
+
+void NxDocument::restoreMixer(const QString &settings) {
+#ifdef Q_OS_MAC
+    if (auto *preview = AudioPreview::instance()) preview->restore(settings);
+#else
+    Q_UNUSED(settings)
+#endif
+}
+
 const QString NxDocument::serialize() const {
     QString retour;
     QString prefix = "\trun(\"", postfix = "\");\n";
 
     if(NxObjectDispatchProperty::source == ExecuteSourceGui) {
+#ifdef Q_OS_MAC
+        if (auto *preview = AudioPreview::instance()) {
+            const QString mix = preview->mix();
+            if (!mix.isEmpty())
+                retour += QString("\tif (nx.restoreMixer) nx.restoreMixer(\"%1\");\n").arg(mix);
+        }
+#endif
         //Textures
         QMapIterator<QString, UiRenderTexture*> textureIterator(*Render::textures);
         while (textureIterator.hasNext()) {
@@ -103,6 +122,7 @@ void NxDocument::popSnapshot(bool revert) {
         canDo = true;
     }
     if(canDo) {
+        restoreMixer(QString());
         clear();
         NxObjectDispatchProperty::source = ExecuteSourceGui;
         source = NxObjectDispatchProperty::source;
@@ -122,6 +142,7 @@ void NxDocument::open() {
     }
 }
 void NxDocument::open(bool configure) {
+    restoreMixer(QString());
     isLoaded = false;
 
     if(!skipClose)

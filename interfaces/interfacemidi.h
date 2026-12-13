@@ -121,12 +121,9 @@ protected:
 
 public:
     bool send(const Message &message, QStringList *messageSent = 0);
-    void sendNote(const QString & portname, quint8 channel, qreal   note,       qreal velocity);
-    void sendCC  (const QString & portname, quint8 channel, quint16 controller, qreal value);
-    void sendPGM (const QString & portname, quint8 channel, quint16 program);
-    void sendBend(const QString & portname, quint8 channel, qreal   bendvalue);
     void networkSynchro(bool start);
 private:
+    void sendExternal(const QString &port, std::vector<unsigned char> bytes);
     void sendSPPStart();
     void sendSPPStop();
     void sendSPPTime(qreal time);
@@ -145,33 +142,6 @@ public slots:
 private:
     Ui::InterfaceMidi *ui;
 };
-
-
-class ExtMidiNoteOff : public QObject {
-    Q_OBJECT
-
-private:
-    QString portname;
-    quint8 channel;
-    quint16 note;
-    InterfaceMidi *manager;
-
-public:
-    ExtMidiNoteOff(InterfaceMidi *_manager, const QString & _portname, quint8 _channel, quint16 _note, quint16 delay) {
-        manager = _manager;
-        portname = _portname;
-        channel = _channel;
-        note = _note;
-        startTimer(delay);
-    }
-protected:
-    void timerEvent(QTimerEvent *e) {
-        manager->sendNote(portname, channel, note, 0);
-        killTimer(e->timerId());
-        delete this;
-    }
-};
-
 
 
 #endif // INTERFACEMIDI_H
