@@ -454,7 +454,7 @@ QPushButton:hover#logoButton {
 	border:           1px solid %ACCENT_HOVER_BORDER%;
 	background-color: %ACCENT_HOVER_BG%;
 }
-QPushButton#ffButton, QPushButton#playButton {
+QPushButton#ffButton, QPushButton#playButton, QPushButton#previewSpeaker {
 	min-width:        40px;
 	min-height:       40px;
 	border-radius:    20px;

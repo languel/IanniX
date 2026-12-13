@@ -52,14 +52,14 @@ public:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         p.translate(width()/2., height()/2.);
-        const QColor color = palette().color(QPalette::ButtonText);
+        const QColor color = UiTheme::isLight() ? Qt::black : Qt::white;
         p.setPen(Qt::NoPen);
         p.setBrush(color);
-        p.drawPolygon(QPolygonF({{-9,-3},{-6,-3},{-1,-7},{-1,7},{-6,3},{-9,3}}));
+        p.drawPolygon(QPolygonF({{-10,-3.5},{-6,-3.5},{-1,-8},{-1,8},{-6,3.5},{-10,3.5}}));
         p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(color, 1.6, Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap));
         if (isChecked()) {
-            for (int r : {5,9}) p.drawArc(QRectF(-r,-r,2*r,2*r), -42*16, 84*16);
+            for (int r : {5,10}) p.drawArc(QRectF(-r,-r,2*r,2*r), -42*16, 84*16);
         } else {
             p.drawLine(3,-3,9,3);
             p.drawLine(3,3,9,-3);
@@ -91,8 +91,8 @@ Transport::Transport(QWidget *parent) :
 #ifdef Q_OS_MAC
     auto *speaker = new SpeakerButton(this);
     speaker->setObjectName("previewSpeaker");
-    speaker->setFixedSize(34, 34);
-    speaker->setStyleSheet("QPushButton { border-radius: 17px; padding: 0; }");
+    speaker->setFixedSize(42, 42);
+    speaker->setAccessibleName(tr("Internal MIDI preview"));
     speaker->setCheckable(true);
     ui->horizontalLayout_4->insertWidget(2, speaker);
 #endif
