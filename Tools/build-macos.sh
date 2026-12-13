@@ -30,7 +30,7 @@ mkdir -p build
 cd "$(mktemp -d "$ROOT/build/release.XXXXXXXX")"
 
 echo "== Building IanniX $VERSION =="
-"$QT/bin/qmake6" "$ROOT/IanniX.pro" CONFIG+=sdk_no_version_check
+"$QT/bin/qmake6" "$ROOT/IanniX.pro" CONFIG+=sdk_no_version_check QMAKE_APPLE_DEVICE_ARCHS=arm64
 make -j"$(sysctl -n hw.ncpu)"
 
 echo "== Bundling Qt frameworks =="

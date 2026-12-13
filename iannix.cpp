@@ -198,7 +198,7 @@ IanniX::IanniX(const QString &_projectToLoad, QObject *parent) :
         iniSettings = new QSettings(settingsFilename, QSettings::IniFormat);
 
         QString iniAppVersion = iniSettings->value("appVersion").toString();
-        if(iniAppVersion == QApplication::applicationVersion()) {
+        if(iniAppVersion == QApplication::applicationVersion() || iniAppVersion == "0.9.20") {
             //UiOptions
             foreach(UiOption *option, UiOptions::options)
                 if(iniSettings->childKeys().contains(option->settingName))
