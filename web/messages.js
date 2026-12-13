@@ -195,7 +195,8 @@ export class Messages {
   trigger(t, time, c) {
     if (t?.type !== 'trigger' || !t.active || t.mute) return
     const env = values(this.score, c ?? { id: '', pos: t.pos }, time, t)
-    t.flash = performance.now() + 125
+    t.flashCursor = c?.id
+    t.flash = performance.now() + 1000 * env.trigger_duration
     this.emit(t, env)
     if (env.trigger_duration > 0 && /\btrigger_value\b/.test(t.message)) {
       clearTimeout(this.releases.get(t))

@@ -123,7 +123,12 @@ export function prepare(score) {
 }
 export function position(c, time) {
   const curve = c.track
-  if (!curve?.length || !c.duration) return { point: vec(c.pos), normal: new Vector3(0, 1, 0) }
+  if (!curve?.length)
+    return {
+      point: curve?.path?.[0]?.clone() ?? vec(c.pos),
+      normal: new Vector3(0, 1, 0),
+      stopped: true,
+    }
   const state = phase(c, time)
   const d = curve.length * state.fraction
   let i = 1,

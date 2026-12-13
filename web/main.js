@@ -1,3 +1,4 @@
+import { ready } from './typeface.js'
 import { change, record } from './changes.js'
 import { format } from './timing.js'
 import { library } from './library.js'
@@ -700,6 +701,7 @@ window.onbeforeunload = (e) => {
     e.returnValue = true
   }
 }
+await ready
 await load({ name: 'New score', source: empty, values: {} })
 
 const divider = $('divider')

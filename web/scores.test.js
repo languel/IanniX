@@ -4,13 +4,99 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { execute } from './script.js'
 const read = (p) => readFileSync('../' + p, 'utf8')
 const lib = read('Tools/JavaScript Library.js')
-for (const name of readdirSync('../Examples').filter((n) => n.endsWith('.iannix')))
-  test(name, async () => {
-    const { score } = await execute(lib, read('Examples/' + name))
-    console.log(name, score.objects.size, score.warnings.slice(0, 5))
-    assert.ok(score.objects.size)
-  })
 import { prepare, crossings, position } from './engine.js'
+import { setTypeface } from './glyphs.js'
+import opentype from 'opentype.js'
+import { triggerMetrics, readerSize } from './marks.js'
+
+setTypeface(opentype.loadSync('./node_modules/@fontsource/arimo/files/arimo-latin-400-normal.woff'))
+const counts = {
+  'Curve 3D equations': [9, 9, 9],
+  Fractals: [85, 85, 17],
+  Glyphs: [6, 6, 200],
+  Grid: [30, 30, 30],
+  'IanniX logo': [16, 16, 129],
+  'MIDI - Three voices': [3, 3, 26],
+  'Performance - (a-z)': [6, 6, 12],
+  'Performance - Pulsar MF 2014': [126, 111, 1],
+  'Performance - Recurrence': [48, 48, 0],
+  'Random 3D lines': [2000, 100, 20],
+  Rosette: [50, 50, 7],
+  'Shape with Xenakis Score': [100, 100, 14],
+  'Simple Arduino example': [16, 16, 16],
+  'Simple Javascript example (basic)': [25, 25, 0],
+  'Simple Javascript example (more complex)': [24, 24, 0],
+  'Smooth 3D curves': [10, 10, 1],
+  Spin: [50, 50, 50],
+  Spirographe: [1, 1, 50],
+  Torus: [50, 50, 7],
+  'Xenakis Metastaseis linear': [53, 1, 0],
+  'Xenakis Metastaseis': [52, 52, 0],
+}
+const example = async (name) =>
+  prepare((await execute(lib, read('Examples/' + name + '.iannix'), {}, 42)).score)
+for (const file of readdirSync('../Examples').filter((n) => n.endsWith('.iannix')))
+  test(file, async () => {
+    const name = file.slice(0, -7)
+    const s = await example(name)
+    assert.deepEqual([s.curves.length, s.cursors.length, s.triggers.length], counts[name])
+    assert.ok(s.curves.every((curve) => Number.isFinite(curve.length)))
+    for (const c of s.cursors) {
+      assert.equal(c.track?.type, 'curve')
+      assert.ok(
+        c.track.length > 0 ||
+          (name === 'Simple Arduino example' && c.track.ellipse?.every((r) => r === 0)),
+      )
+      for (const time of [0, 1]) assert.ok(position(c, time).point.toArray().every(Number.isFinite))
+    }
+  })
+test('Fractals starts every reader on its own curve, including auto 0', async () => {
+  const s = await example('Fractals')
+  assert.equal(s.view.zoom, 800)
+  assert.equal(new Set(s.cursors.map((c) => c.track)).size, 85)
+  for (const c of s.cursors) {
+    const p = position(c, 0).point
+    assert.ok(p.length() > 0)
+    assert.ok(p.equals(c.track.path[0]))
+  }
+  assert.ok(s.triggers.every((t) => t.size === 2))
+})
+test('native marker radii follow the grid unless zoom compensation is enabled', () => {
+  const metrics = { ring: 0.36, dot: 0.15, stroke: 1.5 }
+  for (const zoom of [100, 182, 800]) {
+    assert.deepEqual(triggerMetrics(2, zoom), metrics)
+    assert.equal(readerSize(2, zoom), 0.075)
+    assert.equal(readerSize(0.5, zoom), 0.0375)
+  }
+  assert.equal(triggerMetrics(2, 800, 100).ring / 8, metrics.ring)
+  assert.equal(triggerMetrics(0, 800).dot, 0)
+})
+test('Glyphs uses smooth outlines with score-space cursor planes', async () => {
+  const s = await example('Glyphs')
+  assert.equal(s.view.zoom, 182)
+  assert.ok(s.cursors.every((c) => c.width === 2 && c.size === 4))
+  const [i, a, n, , , x] = s.cursors.map((c) => position(c, 0))
+  assert.ok(Math.abs(i.point.y - 3.2) < 0.05)
+  assert.ok(i.normal.x === -1 && n.normal.x === -1)
+  assert.ok(a.normal.x > 0 && a.normal.y < 0 && x.normal.x < 0 && x.normal.y > 0)
+  assert.ok(s.curves[1].points.some((p) => p.length === 9))
+})
+test('reused IDs leave existing cursor links intact', () => {
+  const s = parse([
+    'add curve 1',
+    'add cursor 2',
+    'setCurve current lastCurve',
+    'add trigger 1',
+    'add curve 3',
+  ])
+  assert.equal(s.objects.get('1').type, 'trigger')
+  assert.equal(s.objects.get('2').curve, '4')
+  assert.equal(s.objects.get('4').type, 'curve')
+})
+test('zero auto duration preserves the previous speed', () => {
+  const s = parse(['add cursor 1', 'setSpeed current 3', 'setSpeed current auto 0'])
+  assert.equal(s.objects.get('1').speed, 3)
+})
 test('three voices loop, crossings and seeks', async () => {
   const s = prepare((await execute(lib, read('Examples/MIDI - Three voices.iannix'))).score)
   assert.equal(s.cursors.length, 3)

@@ -1,5 +1,6 @@
+import { objectSize, readerSize, triggerMetrics } from './marks.js'
 import { labelSprite, placeLabels } from './labels.js'
-import { strokes, tint } from './strokes.js'
+import { strokes, tint, cursorStrokes } from './strokes.js'
 import { rgba, hex } from './colors.js'
 import * as T from 'three/webgpu'
 import { position, vec } from './engine.js'
@@ -35,7 +36,7 @@ export async function createRenderer(canvas) {
   scene.add(root)
   const assets = new Map()
   const labels = new Map()
-  const settings = { dark: false, grid: true, labels: true }
+  const settings = { dark: false, grid: true, labels: true, autosize: 0 }
   let score, w, h, unit, curveBuffer, cursorBuffer, selected, video
   const layers = new Map()
   function layer(o) {
@@ -58,7 +59,7 @@ export async function createRenderer(canvas) {
   }
   function transform() {
     const { zoom, center, rotate } = score.view
-    unit = (h * 10) / (1.3 * Math.max(1, zoom))
+    unit = (w * 10) / (1.3 * Math.max(1, zoom))
     camera.left = -w / (2 * unit)
     camera.right = -camera.left
     camera.top = h / (2 * unit)
@@ -129,7 +130,7 @@ export async function createRenderer(canvas) {
         root.add(plane)
       }
     }
-    curveBuffer = strokes(layer, score, id, dark, renderer.getPixelRatio())
+    curveBuffer = strokes(layer, score, id, dark)
     for (const t of score.triggers) {
       const shade = rgba(t, score.colors, dark, id.has(t.id)),
         color = tint(shade),
@@ -147,6 +148,7 @@ export async function createRenderer(canvas) {
           new T.MeshBasicMaterial({ map, side: T.DoubleSide, transparent: true }),
         )
         plane.position.set((left + right) / 2, (top + bottom) / 2, 0)
+        group.userData.texture = map
         group.add(plane)
       } else if (video && name === 'syphon') {
         group.userData.live = true
@@ -157,28 +159,23 @@ export async function createRenderer(canvas) {
           ),
         )
       } else {
-        for (const [a, b] of [
-          [0, 0.42],
-          [0.91, 1.12],
-        ])
-          group.add(
-            new T.Mesh(
-              new T.RingGeometry(a, b, 32),
-              new T.MeshBasicMaterial({
-                color,
-                side: T.DoubleSide,
-                transparent: true,
-                opacity,
-              }),
-            ),
-          )
+        const material = new T.MeshBasicMaterial({
+          color,
+          side: T.DoubleSide,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+        })
+        const dot = new T.Mesh(new T.CircleGeometry(1, 64), material)
+        const ring = new T.Mesh(new T.RingGeometry(1, 1.2, 64), material)
+        group.add(dot, ring)
+        group.userData = { dot, ring, base: color.clone(), material }
       }
       group.position.copy(vec(t.pos))
       markers.set(t, group)
       layer(t).add(group)
     }
-    const segments = [],
-      tints = []
+
     for (const c of score.cursors) {
       const shade = rgba(c, score.colors, dark, id.has(c.id)),
         color = tint(shade),
@@ -191,9 +188,19 @@ export async function createRenderer(canvas) {
       )
       heads.set(c, mesh)
       layer(c).add(mesh)
-      for (let i = 0; i < 8; i++) {
-        segments.push(new T.Vector3())
-        tints.push(...color.toArray(), opacity)
+      if (c.depth && c.width) {
+        const face = new T.Mesh(
+          new T.PlaneGeometry(1, 1),
+          new T.MeshBasicMaterial({
+            color,
+            side: T.DoubleSide,
+            transparent: true,
+            opacity: opacity / 5,
+            depthWrite: false,
+          }),
+        )
+        layer(c).add(face)
+        mesh.userData.face = face
       }
     }
     if (score.hasLabels)
@@ -203,7 +210,7 @@ export async function createRenderer(canvas) {
         labels.set(o, sprite)
         layer(o).add(sprite)
       }
-    cursorBuffer = segments.length ? makeLines(root, segments, tints, 1, 4) : null
+    cursorBuffer = cursorStrokes(root, score.cursors, (c) => rgba(c, score.colors, dark, id.has(c.id)))
   }
   function updateGeometry() {
     if (curveBuffer && !curveBuffer()) return build(score, selected)
@@ -213,28 +220,68 @@ export async function createRenderer(canvas) {
     if (!score || !w || !h) return
     transform()
     for (const [t, marker] of markers) {
-      marker.scale.setScalar((t.size * (t.flash > performance.now() ? 12 : 8)) / unit)
-      if (marker.userData.live && video?.image.videoHeight)
+      const scale = objectSize(score.view.zoom, settings.autosize) * t.size
+      marker.visible = scale > 0
+      if (!marker.visible) continue
+      marker.scale.setScalar(scale)
+      const { ring, material, base, texture, live } = marker.userData
+      if (ring) {
+        const { dot, ring: radius, stroke } = triggerMetrics(t.size, score.view.zoom, settings.autosize)
+        const half = stroke / (2 * unit * Math.abs(marker.parent.scale.x || 1))
+        if (half !== marker.userData.half || radius !== marker.userData.radius) {
+          marker.userData.dot.scale.setScalar(dot / scale)
+          const attribute = ring.geometry.attributes.position
+          for (let i = 0; i < attribute.count; i++) {
+            const angle = ((i % 65) * Math.PI) / 32
+            const r = Math.max(0, radius + (i < 65 ? -half : half)) / scale
+            attribute.setXYZ(i, r * Math.cos(angle), r * Math.sin(angle), 0)
+          }
+          attribute.needsUpdate = true
+          ring.frustumCulled = false
+          marker.userData.half = half
+          marker.userData.radius = radius
+        }
+        const cursor = t.flash > performance.now() && score.objects.get(t.flashCursor)
+        material.color.copy(
+          cursor && !selected.has(t.id) ? tint(rgba(cursor, score.colors, settings.dark)) : base,
+        )
+      }
+      if (texture?.image?.height) marker.scale.x *= texture.image.width / texture.image.height
+      if (live && video?.image.videoHeight)
         marker.scale.x *= video.image.videoWidth / video.image.videoHeight
-      marker.parent.getWorldQuaternion(marker.quaternion).invert()
+      marker.quaternion.copy(root.quaternion).invert()
     }
-    let i = 0
+    const basis = new T.Matrix4()
     for (const [c, mesh] of heads) {
-      const { point, normal, reverse, binormal = new T.Vector3(0, 0, 1) } = position(c, time)
+      const {
+        point,
+        normal,
+        reverse,
+        stopped,
+        binormal = new T.Vector3(0, 0, 1),
+        tangent = new T.Vector3(1, 0, 0),
+      } = position(c, time)
       mesh.position.copy(point)
-      mesh.rotation.z = Math.atan2(-normal.x, normal.y) + (reverse ? Math.PI : 0)
-      mesh.scale.setScalar((7 * c.size) / unit)
+      mesh.visible = c.active && !stopped && c.width > 0
+      mesh.quaternion.setFromRotationMatrix(basis.makeBasis(tangent, normal, binormal))
+      const reader = readerSize(c.width, score.view.zoom, settings.autosize)
+      mesh.scale.set(reverse ? -reader : reader, reader, reader)
+      const face = mesh.userData.face
+      if (face) {
+        face.position.copy(point)
+        face.quaternion.setFromRotationMatrix(basis.makeBasis(normal, binormal, tangent))
+        face.scale.set(c.width, c.depth, 1)
+      }
       const a = point.clone().addScaledVector(normal, c.width / 2)
       const b = point.clone().addScaledVector(normal, -c.width / 2)
       const corners = [a.clone(), b.clone(), b, a]
-      corners.forEach((p, j) => p.addScaledVector(binormal, ((j < 2 ? 1 : -1) * c.depth) / 2))
-      for (const j of [0, 1, 1, 2, 2, 3, 3, 0]) {
-        const p = corners[j].clone()
+      corners.forEach((p, j) => {
+        p.addScaledVector(binormal, ((j < 2 ? 1 : -1) * c.depth) / 2)
         if (mesh.parent !== root) p.applyMatrix4(mesh.parent.matrix)
-        cursorBuffer.setXYZ(i++, p.x, p.y, p.z)
-      }
+      })
+      cursorBuffer.set(c, corners)
     }
-    if (cursorBuffer) cursorBuffer.needsUpdate = true
+    cursorBuffer.update()
     placeLabels(labels, heads, settings, unit)
     renderer.render(scene, camera)
   }
@@ -290,7 +337,7 @@ export async function createRenderer(canvas) {
       if (bounds.isEmpty()) return
       score.view.center = root.worldToLocal(bounds.getCenter(new T.Vector3())).toArray()
       const extent = bounds.getSize(new T.Vector3())
-      const span = Math.max((extent.x * h) / w, extent.y)
+      const span = Math.max(extent.x, (extent.y * w) / h)
       if (span > 0) score.view.zoom = Math.min(2500, Math.max(2, (span * 10) / (1.3 * 0.84)))
       transform()
     },

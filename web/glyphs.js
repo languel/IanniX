@@ -1,3 +1,8 @@
+import { pathPoints } from './vector.js'
+let typeface
+export function setTypeface(font) {
+  typeface = font
+}
 // Trace the boundary of locally rasterized type. Keep all contours in drawing order.
 export function contours(mask, width, height) {
   const edges = new Map()
@@ -35,6 +40,47 @@ export function contours(mask, width, height) {
   return points
 }
 export function glyphs(text, family, scale) {
+  if (
+    typeface &&
+    /^(arial|arimo)$/i.test(family) &&
+    Array.from(text).every((ch) => typeface.charToGlyphIndex(ch))
+  ) {
+    const data = typeface.getPath(text, 0, 0, 50).toPathData(5)
+    const points = []
+    for (const part of data.split(/(?=M)/)) {
+      const contour = pathPoints(part, scale).filter(
+        (p, i, all) => !i || p.length > 3 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1],
+      )
+      if (contour.length < 2) continue
+      // Begin each closed outline at its lower left corner. Keep the
+      // closing edge's Bézier controls attached to its destination.
+      let start = 1
+      for (let i = 2; i < contour.length; i++) {
+        const p = contour[i],
+          best = contour[start]
+        if (p[1] < best[1] || (p[1] === best[1] && p[0] < best[0])) start = i
+      }
+      // Arial starts the double-storey a where the bowl joins the stem.
+      // In Arimo that junction is the end of a short leftward ledge.
+      if (text === 'a' && !points.length) {
+        const join = contour.findIndex(
+          ([x, y], i) =>
+            i > 0 &&
+            y === contour[i - 1][1] &&
+            x < contour[i - 1][0] &&
+            contour[i - 1][0] - x < 0.2 * scale,
+        )
+        if (join > 0) start = join
+      }
+      points.push(
+        contour[start].slice(0, 3),
+        ...contour.slice(start + 1),
+        ...contour.slice(1, start + 1),
+      )
+    }
+    return points
+  }
+  if (typeof OffscreenCanvas === 'undefined') return null
   const canvas = new OffscreenCanvas(1, 1),
     ctx = canvas.getContext('2d')
   const font = '150px "' + family.replaceAll('_', ' ') + '", sans-serif'

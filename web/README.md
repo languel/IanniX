@@ -15,6 +15,12 @@ Use Node 22.22 or later. From this directory run `npm ci`, then `npm run dev -- 
 - Config → Video can open a clean output window or publish the canvas via WebRTC. Copy the local URL into another browser tab on this computer. Alternatively paste it under Video in and select Receive. Use `setTexture <id> syphon` on a trigger to use the incoming stream. Choose source requests a screen or window through the browser’s picker. Screen sharing is never automatic.
 - Static hosting supports the score app. The network bridges and WebRTC signaling require the local Node server. No cloud service, remote STUN server or native app is required.
 
+## Score scale and type
+
+The horizontal span is 13 score units at zoom 100. Trigger rings have a radius of 0.18 units per Size and a 1.5 CSS pixel stroke. Cursor Width and Depth set the plane dimensions in score units. Cursor Size sets the outline weight in CSS pixels. Leave Fixed size at zero for the authored proportions. Raising it compensates for zoom on trigger radii and reader arrows.
+
+Arial text in the bundled Glyphs example uses local Arimo outlines (SIL OFL, see public/Arimo-LICENSE.txt). Glyph shapes and cursor timing can differ slightly from native Arial. Other font families use a browser raster trace. When a non-curve takes a curve ID, the web editor assigns the displaced curve a spare ID to preserve existing cursor links.
+
 ## Implementation
 
 - script.js runs each document in an isolated QuickJS VM in worker.js. Incoming messages retain the VM state. expressions.js evaluates a restricted set of mathematical expressions. engine.js and motion.js handle geometry, cursor timing and crossings.

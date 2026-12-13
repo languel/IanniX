@@ -125,6 +125,25 @@ export function parse(commands, existing) {
     current = objects.get(existing?.current),
     lastCurve = existing?.lastCurve,
     next = existing?.next ?? 1
+  // A native cursor holds a pointer to its curve. Reusing the numeric ID
+  // for a cursor or trigger must not redirect that pointer (Random 3D lines).
+  let spare
+  function preserveCurve(id) {
+    const curve = objects.get(id)
+    if (curve?.type !== 'curve') return
+    // Keep generated IDs clear of later explicit additions in this score.
+    spare ??= commands.reduce((high, line) => {
+      const match = /^\s*(?:add|setid)\s+\S+\s+(\d+)\s*$/i.exec(line)
+      return match && Number.isSafeInteger(+match[1]) ? Math.max(high, +match[1] + 1) : high
+    }, next)
+    while (objects.has(String(spare))) spare++
+    const replacement = String(spare++)
+    for (const c of objects.values()) if (c.curve === id) c.curve = replacement
+    if (lastCurve === id) lastCurve = replacement
+    curve.id = replacement
+    objects.set(replacement, curve)
+    next = Math.max(next, spare)
+  }
   const actions = []
   for (const line of commands) {
     const [name, target, ...args] = line.trim().split(/\s+/),
@@ -172,6 +191,7 @@ export function parse(commands, existing) {
     if (cmd === 'add') {
       while (objects.has(String(next))) next++
       const id = !args[0] || args[0] === 'auto' ? String(next++) : args[0]
+      if (target.toLowerCase() !== 'curve') preserveCurve(id)
       current = {
         id,
         type: target.toLowerCase(),
@@ -299,8 +319,8 @@ export function parse(commands, existing) {
           break
         case 'setpointstxt':
           o.text = args.slice(2).join(' ')
-          if (typeof OffscreenCanvas !== 'undefined') o.points = glyphs(o.text, args[1], nums[0])
-          else warnings.add('Text outlines need a browser')
+          o.points = glyphs(o.text, args[1], nums[0]) ?? []
+          if (!o.points.length) warnings.add('No text outline available')
           break
         case 'setpointspath':
           o.points = pathPoints(args.slice(1).join(' '), nums[0])
@@ -331,6 +351,7 @@ export function parse(commands, existing) {
           if (Number.isFinite(nums[0])) o.seek = { percent: cmd === 'settimepercent', value: nums[0] }
           break
         case 'setspeed':
+          if (args[0]?.startsWith('auto') && nums.at(-1) === 0) break
           o.auto = args[0].startsWith('auto')
           o.speed = nums.at(-1)
           break

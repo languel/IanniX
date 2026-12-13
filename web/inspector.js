@@ -411,6 +411,15 @@ export function inspector({
   const view = section(info, 'View', !o)
   coordinates(view, ['X', 'Y', 'Z'], score.view.center, (v) => (score.view.center = v))
   coordinates(view, ['Yaw', 'Pitch', 'Roll'], score.view.rotate, (v) => (score.view.rotate = v))
+  const autosize = field(
+    view,
+    'Fixed size',
+    render.settings.autosize,
+    (v) => (render.settings.autosize = Number(v)),
+    'range',
+  )
+  autosize.title = 'Trigger and reader size · score units to fixed size'
+  autosize.oninput = () => (render.settings.autosize = Number(autosize.value))
   field(view, 'Zoom', score.view.zoom, (v) => (score.view.zoom = Math.max(2, Math.min(2500, v))))
   for (const [key, name] of [
     ['labels', 'Labels'],
