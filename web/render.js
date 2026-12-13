@@ -1,3 +1,4 @@
+import { labelSprite, placeLabels } from './labels.js'
 import { strokes, tint } from './strokes.js'
 import { rgba, hex } from './colors.js'
 import * as T from 'three/webgpu'
@@ -33,6 +34,7 @@ export async function createRenderer(canvas) {
     root = new T.Group()
   scene.add(root)
   const assets = new Map()
+  const labels = new Map()
   const settings = { dark: false, grid: true, labels: true }
   let score, w, h, unit, curveBuffer, cursorBuffer, selected, video
   const layers = new Map()
@@ -86,11 +88,12 @@ export async function createRenderer(canvas) {
     root.traverse((o) => {
       if (o.material?.map && !o.material.map.isVideoTexture) o.material.map.dispose()
       o.material?.dispose()
-      o.geometry?.dispose()
+      if (!o.isSprite) o.geometry?.dispose()
     })
     root.clear()
     layers.clear()
     markers.clear()
+    labels.clear()
     heads.clear()
     const dark = settings.dark
     scene.background = new T.Color(dark ? 0x1b1b1b : 0xebebe9)
@@ -193,6 +196,13 @@ export async function createRenderer(canvas) {
         tints.push(...color.toArray(), opacity)
       }
     }
+    if (score.hasLabels)
+      for (const o of score.objects.values()) {
+        if (!o.label) continue
+        const sprite = labelSprite(o.label, dark)
+        labels.set(o, sprite)
+        layer(o).add(sprite)
+      }
     cursorBuffer = segments.length ? makeLines(root, segments, tints, 1, 4) : null
   }
   function updateGeometry() {
@@ -203,7 +213,7 @@ export async function createRenderer(canvas) {
     if (!score || !w || !h) return
     transform()
     for (const [t, marker] of markers) {
-      marker.scale.setScalar((t.size * (t.flash > time ? 12 : 8)) / unit)
+      marker.scale.setScalar((t.size * (t.flash > performance.now() ? 12 : 8)) / unit)
       if (marker.userData.live && video?.image.videoHeight)
         marker.scale.x *= video.image.videoWidth / video.image.videoHeight
       marker.parent.getWorldQuaternion(marker.quaternion).invert()
@@ -225,6 +235,7 @@ export async function createRenderer(canvas) {
       }
     }
     if (cursorBuffer) cursorBuffer.needsUpdate = true
+    placeLabels(labels, heads, settings, unit)
     renderer.render(scene, camera)
   }
   function mouse(x, y) {
@@ -268,6 +279,50 @@ export async function createRenderer(canvas) {
   return {
     build,
     updateGeometry,
+    fit(time, selection) {
+      const bounds = new T.Box3()
+      for (const o of score.objects.values()) {
+        if (selection.size && !selection.has(o.id)) continue
+        const matrix = layer(o).matrixWorld
+        const points = o.path ?? [o.type === 'cursor' ? position(o, time).point : vec(o.pos)]
+        for (const p of points) bounds.expandByPoint(p.clone().applyMatrix4(matrix))
+      }
+      if (bounds.isEmpty()) return
+      score.view.center = root.worldToLocal(bounds.getCenter(new T.Vector3())).toArray()
+      const extent = bounds.getSize(new T.Vector3())
+      const span = Math.max((extent.x * h) / w, extent.y)
+      if (span > 0) score.view.zoom = Math.min(2500, Math.max(2, (span * 10) / (1.3 * 0.84)))
+      transform()
+    },
+    snapshot(time, scale) {
+      if (
+        !Number.isFinite(scale) ||
+        scale < 0.1 ||
+        scale > 8 ||
+        Math.max(w, h) * scale > 8192 ||
+        w * h * scale * scale > 32000000
+      )
+        throw Error('Choose a scale between 0.1 and 8, up to 8192 pixels per side and 32 megapixels.')
+      const ratio = renderer.getPixelRatio(),
+        selectionBeforeCapture = selected
+      try {
+        renderer.setPixelRatio(scale)
+        resize()
+        build(score, new Set())
+        draw(time)
+        return new Promise((resolve, reject) =>
+          canvas.toBlob(
+            (blob) => (blob ? resolve(blob) : reject(Error('Snapshot failed'))),
+            'image/png',
+          ),
+        )
+      } finally {
+        renderer.setPixelRatio(ratio)
+        resize()
+        build(score, selectionBeforeCapture)
+        draw(time)
+      }
+    },
     textureUrl,
     images(files = []) {
       for (const url of assets.values()) URL.revokeObjectURL(url)

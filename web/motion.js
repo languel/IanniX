@@ -40,6 +40,11 @@ export function schedule(c) {
   c.span = (end > 0 ? end / length : 1) - c.start
   c.duration = Math.abs((c.auto ? c.speed : length / c.speed) / c.factor)
   c.delay = -offset
+  if (c.seek && Number.isFinite(c.duration)) {
+    c.delay =
+      (c.seek.at ?? 0) -
+      (c.seek.percent ? Math.min(1, Math.max(0, c.seek.value)) * c.duration : c.seek.value)
+  }
   c.laps = []
   c.period = 0
   c.repeat = true
@@ -69,7 +74,16 @@ export function phase(c, time) {
   const lap = c.laps.find((l) => local < l.start + l.duration) ?? c.laps.at(-1)
   const progress = (local - lap.start) / lap.duration
   const fraction = c.start + c.span * (lap.reverse ? 1 - progress : progress)
-  return { fraction: ease(c.easing, Math.max(0, Math.min(1, fraction))), stopped, reverse: lap.reverse }
+  const loop = Math.max(
+    0,
+    (c.repeat ? Math.floor(elapsed / c.period) * c.laps.length : 0) + c.laps.indexOf(lap),
+  )
+  return {
+    loop,
+    fraction: ease(c.easing, Math.max(0, Math.min(1, fraction))),
+    stopped,
+    reverse: lap.reverse,
+  }
 }
 export function crossings(score, from, to) {
   const events = []
@@ -77,6 +91,7 @@ export function crossings(score, from, to) {
     if (!c.active || !c.period || !c.events.length) continue
     const last = c.repeat ? Math.floor((to - c.delay) / c.period) : 0
     const first = c.repeat ? Math.max(0, Math.floor((from - c.delay) / c.period) - 1, last - 256) : 0
+    if (!Number.isFinite(first) || !Number.isFinite(last) || last > Number.MAX_SAFE_INTEGER) continue
     for (let cycle = first; cycle <= last; cycle++) {
       for (const { at, t } of c.events) {
         const time = c.delay + cycle * c.period + at

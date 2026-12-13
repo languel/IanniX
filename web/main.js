@@ -1,9 +1,10 @@
+import { change, record } from './changes.js'
+import { format } from './timing.js'
 import { library } from './library.js'
 import { inspector } from './inspector.js'
 import { interaction } from './interaction.js'
 import { duplicate, withCursors, timeline } from './editing.js'
 import { ChartNoAxesGantt } from 'lucide'
-import { parse } from './script.js'
 import { connectMidi } from './midi.js'
 import { Messages } from './messages.js'
 import { network } from './network.js'
@@ -38,6 +39,7 @@ import {
   Undo2,
   Redo2,
   Scan,
+  ScanSearch,
   Activity,
 } from 'lucide'
 import { createRenderer } from './render.js'
@@ -45,7 +47,7 @@ import { prepare } from './engine.js'
 import { AudioPreview } from './audio.js'
 import { videoSharing } from './video.js'
 import { empty, append, compile, serialize } from './document.js'
-import { $, el, button, icon, tabs, report, makeMixer } from './ui.js'
+import { ask, $, el, button, icon, tabs, report, makeMixer } from './ui.js'
 const examples = import.meta.glob('../Examples/*.iannix', {
   query: '?raw',
   eager: true,
@@ -59,7 +61,6 @@ const render = await createRenderer(canvas).catch((e) => {
 })
 $('backend').textContent = render.backend
 const audio = new AudioPreview()
-videoSharing(canvas, render, report)
 let clean,
   doc,
   score,
@@ -81,25 +82,18 @@ const show = tabs(
   ['Files', 'Infos', 'Objects', 'Config'],
   [FolderOpen, Info, Shapes, Settings2],
 )
-const configure = tabs($('subtabs'), ['Audio', 'MIDI', 'OSC', 'Video', 'Log'])
-const narrow = matchMedia('(max-width:640px)')
+const configure = tabs($('subtabs'), ['Audio', 'MIDI', 'OSC', 'Ports', 'Video', 'Log'])
+const narrow = matchMedia('(max-width:700px)')
 aside.hidden = narrow.matches
+narrow.onchange = () => {
+  aside.hidden = narrow.matches
+}
 function inspect(tab) {
   aside.hidden = false
   show(tab)
 }
 function rebuild() {
   render.build(score, selection)
-}
-function format(t) {
-  const n = Math.floor(t * 1000)
-  return (
-    [Math.floor(n / 3600000), Math.floor(n / 60000) % 60, Math.floor(n / 1000) % 60]
-      .map((v) => String(v).padStart(2, '0'))
-      .join(':') +
-    '.' +
-    String(n % 1000).padStart(3, '0')
-  )
 }
 function seek(t) {
   time = Math.max(0, t)
@@ -111,6 +105,8 @@ function seek(t) {
 function play(on) {
   if (playing !== on) messages.transport(on ? 'play' : 'stop', time, format(time))
   playing = on
+  clock.postMessage(on)
+  ports.flush()
   previous = performance.now()
   icon(playButton, on ? Pause : Play)
   playButton.title = on ? 'Pause' : 'Play'
@@ -187,57 +183,129 @@ function log(message) {
   $('last').textContent = message
 }
 let runtime
-function receive(packet) {
+function receive(packet, command) {
   const [protocol, , , address, args] = packet
   log('← ' + address + ' ' + args.join(' '))
   runtime?.postMessage({ incoming: packet })
-  if (!score || protocol !== 'osc') return
-  const cmd = address.replace(/^\/(iannix\/)?/, '')
-  if (cmd === 'play') play(true)
+  if (!score) return
+  if (protocol !== 'osc' && !command) return
+  if (protocol === 'osc' && !ports.control()) return
+  const [key, ...params] = command ? command.trim().split(/\s+/) : [address, ...args]
+  const cmd = key.replace(/^\/(iannix\/)?/, '').toLowerCase()
+  const value = Number(params[0])
+  if (cmd === 'play') runActions([['play', ...params]])
   else if (cmd === 'stop' || cmd === 'pause') play(false)
   else if (cmd === 'rewind' || cmd === 'fastrewind') seek(0)
-  else if (cmd === 'goto' && Number.isFinite(args[0])) seek(args[0])
-  else if (cmd === 'speed' && Number.isFinite(args[0])) $('rate').value = args[0]
-  else if (/^(set|add$|remove$|zoom$|center$|rotate$)/i.test(cmd))
-    applyIncoming([[cmd, ...args].join(' ')])
+  else if (cmd === 'goto') {
+    if (Number.isFinite(value)) seek(value)
+    return time
+  } else if (cmd === 'speed') {
+    if (Number.isFinite(value)) $('rate').value = value
+    return $('rate').value
+  } else if (cmd === 'title') return doc.name
+  else if (cmd === 'viewport') return [canvas.clientWidth, canvas.clientHeight].join(' ')
+  else if (['zoom', 'center', 'rotate'].includes(cmd) && !params.length)
+    return [score.view[cmd]].flat().join(' ')
+  else if (/^set/.test(cmd) && params.length === 1) {
+    const o = score.objects.get(String(params[0]))
+    if (o) return [o[cmd.slice(3)] ?? ''].flat().join(' ')
+  } else if (/^(set|add$|remove$|zoom$|center$|rotate$|trig$|clear$|register)/i.test(cmd)) {
+    applyIncoming([[cmd, ...params].join(' ')], true)
+    if (cmd === 'add') return score.current
+  }
 }
-function applyIncoming(commands) {
+let inspectorUpdate,
+  lastRemoteEdit = 0
+function applyIncoming(commands, persist = false) {
   if (!commands.length) return
   try {
-    const next = prepare(parse(commands, score))
-    messages.attach(next)
+    const next = change(score, commands, time)
+    const patterns = new Messages(messages.output)
+    patterns.attach(next)
+    if (persist) {
+      const source = record(doc.source, commands)
+      if (source !== doc.source) {
+        const now = performance.now()
+        if (!lastRemoteEdit || now - lastRemoteEdit > 500) history.push(doc)
+        lastRemoteEdit = now
+        redo.length = 0
+        doc = { ...doc, source }
+        dirty = true
+        $('name').textContent = doc.name + ' *'
+      }
+    }
+    messages.reset()
+    Object.assign(messages, patterns)
     score = next
+    setIds([...selection])
     rebuild()
+    if (!inspectorUpdate)
+      inspectorUpdate = setTimeout(() => {
+        inspectorUpdate = null
+        refresh(doc.parameters)
+      }, 80)
+    runActions(next.actions)
   } catch (e) {
     report(e)
   }
 }
-const osc = network(({ address, args, port }) => receive(['osc', '127.0.0.1', port, address, args]))
-const messages = new Messages((url, args) => {
-  if (url.startsWith('osc://')) osc.send(url, args)
+function runActions(actions) {
+  for (const [cmd, ...args] of actions) {
+    const value = Number(args[0])
+    if (cmd === 'goto' && Number.isFinite(value)) seek(value)
+    if (cmd === 'fastrewind') seek(0)
+    if (cmd === 'play') {
+      if (Number.isFinite(value) && value) $('rate').value = value
+      play(value !== 0)
+    }
+    if (cmd === 'stop') play(false)
+    if (cmd === 'trig') messages.trigger(score.objects.get(args[0]), time)
+    if (cmd === 'log') log(args.join(' '))
+    if (cmd === 'sendmessage') messages.send(args.join(' '), time)
+  }
+  ports.flush()
+}
+const ports = network(receive)
+const messages = new Messages((url, args, at, names) => {
+  const sent = ports.send(url, args, at, names)
+  if (!sent && url === 'tcp://') return
   if (url.startsWith('midi://')) audio.message(url, args)
-  if (!$('Log').hidden || performance.now() - lastLog > 80 || !url.endsWith('/cursor')) {
+  if (
+    (!$('Config').hidden && !$('Log').hidden) ||
+    performance.now() - lastLog > 80 ||
+    !(url.endsWith('/cursor') || url === 'tcp://')
+  ) {
     log(url + ' ' + args.map((x) => (typeof x === 'number' ? +x.toFixed(4) : x)).join(' '))
     lastLog = performance.now()
   }
 })
 let lastLog = 0
+const clock = new Worker(new URL('./clock.js', import.meta.url), { type: 'module' })
+let geometryChanged = false
+clock.onmessage = () => {
+  clock.postMessage('ack')
+  if (!score || !playing) return
+  const now = performance.now()
+  const delta =
+    (Math.max(0, now - previous) * Math.min(100, Math.max(0, Number($('rate').value)))) / 1000
+  previous = now
+  try {
+    if (delta && messages.advance(time, time + delta, solo.classList.contains('on'), selection))
+      geometryChanged = true
+    time += delta
+    ports.flush()
+  } catch (e) {
+    play(false)
+    report(e)
+  }
+}
 function tick(now) {
   if (score) {
-    if (playing) {
-      const next =
-        time + (Math.max(0, now - previous) * Math.min(100, Math.max(0, Number($('rate').value)))) / 1000
-      try {
-        if (messages.advance(time, next, solo.classList.contains('on'), selection))
-          render.updateGeometry()
-      } catch (e) {
-        play(false)
-        report(e)
-      }
-      time = next
+    if (geometryChanged) {
+      render.updateGeometry()
+      geometryChanged = false
     }
-    previous = now
-    osc.flush()
+    ports.flush()
     render.draw(time)
     interactions.draw(score, time)
     if (document.activeElement !== $('clock')) $('clock').value = format(time)
@@ -267,6 +335,7 @@ async function load(next, mode = 'open', id) {
       candidate.terminate()
       return false
     }
+    for (const o of result.score.objects.values()) if (o.seek) o.seek.at = 0
     const prepared = prepare(result.score)
 
     const patterns = new Messages(messages.output)
@@ -306,7 +375,9 @@ async function load(next, mode = 'open', id) {
       else applyIncoming(data.commands)
     }
     runtime.onerror = (e) => report(e.message)
+    lastRemoteEdit = 0
     score = prepared
+    messages.reset()
     Object.assign(messages, patterns)
     if (doc?.images !== next.images) render.images(next.images)
     doc = next
@@ -318,6 +389,7 @@ async function load(next, mode = 'open', id) {
     files.highlight()
     refresh(result.parameters)
     rebuild()
+    if (mode === 'open' || mode === 'script') runActions(score.actions)
     return true
   } catch (e) {
     if (candidate !== runtime) candidate?.terminate()
@@ -331,7 +403,28 @@ async function openScore(next) {
   if ((await load(next)) && narrow.matches) aside.hidden = true
 }
 function edit(commands, id = [...selection]) {
-  return load({ ...doc, source: append(doc.source, commands) }, 'edit', id)
+  if (!commands.length) return
+  try {
+    const next = change(score, commands, time)
+    const patterns = new Messages(messages.output)
+    patterns.attach(next)
+    history.push(doc)
+    redo.length = 0
+    lastRemoteEdit = 0
+    doc = { ...doc, source: append(doc.source, commands) }
+    dirty = true
+    $('name').textContent = doc.name + ' *'
+    score = next
+    messages.reset()
+    Object.assign(messages, patterns)
+    setIds(Array.isArray(id) ? id : [id])
+    refresh(doc.parameters)
+    rebuild()
+    return true
+  } catch (e) {
+    report(e)
+    return false
+  }
 }
 function saved(key) {
   if (key === null) {
@@ -359,7 +452,19 @@ for (const [path, source] of Object.entries(examples)) {
 }
 function refresh(parameters) {
   doc.parameters = parameters
-  inspector({ doc, score, selection, select, edit, remove, cloneSelection, load, allowed, render })
+  inspector({
+    fire: (o) => messages.trigger(o, time),
+    doc,
+    score,
+    selection,
+    select,
+    edit,
+    remove,
+    cloneSelection,
+    load,
+    allowed,
+    render,
+  })
 }
 function setIds(ids) {
   selection.clear()
@@ -448,6 +553,7 @@ button(
   },
   ChartNoAxesGantt,
 )
+button($('view'), 'Frame score or selection', () => render.fit(time, selection), ScanSearch)
 const solo = toggle('view', 'Play selected objects only', Scan)
 const lock = toggle('view', 'Lock positions', Lock)
 const snap = toggle('view', 'Snap to grid', Magnet)
@@ -472,6 +578,27 @@ button(
       : document.documentElement.requestFullscreen(),
   Maximize,
 )
+videoSharing(canvas, render, report)
+async function snapshot() {
+  const value = await ask(
+    'Snapshot scale',
+    '2',
+    'Download',
+    canvas.clientWidth + ' × ' + canvas.clientHeight + ' pixels at 1×',
+  )
+  if (value === null) return
+  try {
+    const blob = await render.snapshot(time, Number(value))
+    const a = document.createElement('a')
+    a.download = doc.name + ' ' + format(time).replaceAll(':', '-') + '.png'
+    a.href = URL.createObjectURL(blob)
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  } catch (e) {
+    report(e)
+  }
+}
+$('snapshot').onclick = snapshot
 let openEditor
 button(
   $('windows'),
@@ -536,6 +663,7 @@ window.onkeydown = (e) => {
   const action = mod
     ? {
         0: reset,
+        p: e.shiftKey ? snapshot : () => $('share').click(),
         ',': () => inspect('Config'),
         z: e.shiftKey ? forward : undo,
         s: () => files.save(e.shiftKey),
@@ -552,6 +680,7 @@ window.onkeydown = (e) => {
     : {
         ' ': () => play(!playing),
         Home: () => seek(0),
+        f: () => render.fit(time, selection),
         Escape: () => {
           interactions.cancel()
           setTool('Select')

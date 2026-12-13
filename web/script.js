@@ -35,17 +35,27 @@ export async function createSession(
  if(!line)return
  const [name,target,...args]=line.split(/\\s+/)
  const cmd=name.toLowerCase()
- let id=target==='current'?__ix.current:target
- if(cmd==='clear'){__ix.ids.clear();__ix.props.clear();__ix.max=0}
+ let id=target?.toLowerCase()==='current'?__ix.current:target?.toLowerCase()==='lastcurve'?__ix.curve:target
+ if(__ix.ids.has(+id)&&cmd.startsWith('set'))__ix.current=+id
+ if(cmd==='clear'){__ix.ids.clear();__ix.props.clear();__ix.max=0;__ix.current=__ix.curve=undefined}
  if(cmd==='add'){
  id=Number.isFinite(+args[0])?+args[0]:(__ix.max||0)+1
  __ix.ids.add(id);__ix.max=Math.max(__ix.max||0,id);__ix.current=id
+ if(target.toLowerCase()==='curve')__ix.curve=id
  __ix.commands.push('add '+target+' '+id)
  return id
  }
  if(cmd==='remove'){
  __ix.ids.delete(+id)
  if(+id===__ix.max)__ix.max=Math.max(0,...__ix.ids)
+ }
+ if(cmd==='setid'&&args.length&&__ix.ids.has(+id)&&!__ix.ids.has(+args[0])){
+ const next=+args[0]
+ __ix.ids.delete(+id);__ix.ids.add(next)
+ __ix.max=Math.max(0,...__ix.ids)
+ if(__ix.curve===+id)__ix.curve=next
+ __ix.current=next
+ for(const [k,v] of __ix.props)if(k.endsWith(' '+id)){__ix.props.delete(k);__ix.props.set(k.split(' ')[0]+' '+next,v)}
  }
  const key=cmd+' '+id
  if(cmd.startsWith('set')){
@@ -115,6 +125,7 @@ export function parse(commands, existing) {
     current = objects.get(existing?.current),
     lastCurve = existing?.lastCurve,
     next = existing?.next ?? 1
+  const actions = []
   for (const line of commands) {
     const [name, target, ...args] = line.trim().split(/\s+/),
       cmd = name.toLowerCase(),
@@ -154,7 +165,10 @@ export function parse(commands, existing) {
       background = textures.get('background')
       continue
     }
-    if (cmd === 'log') continue
+    if (['log', 'goto', 'play', 'stop', 'fastrewind', 'sendmessage', 'trig'].includes(cmd)) {
+      actions.push([cmd, target === 'current' ? current?.id : target, ...args])
+      continue
+    }
     if (cmd === 'add') {
       while (objects.has(String(next))) next++
       const id = !args[0] || args[0] === 'auto' ? String(next++) : args[0]
@@ -177,7 +191,9 @@ export function parse(commands, existing) {
       next = Math.max(+id + 1, next)
       continue
     }
-    const obj = target === 'current' ? current : objects.get(target)
+    const alias = target?.toLowerCase()
+    const obj = alias === 'current' ? current : objects.get(alias === 'lastcurve' ? lastCurve : target)
+    if (obj && objects.has(target)) current = obj
     const targets = obj
       ? [obj]
       : [...objects.values()].filter((o) => o.group === target || target === 'all')
@@ -186,6 +202,9 @@ export function parse(commands, existing) {
       switch (cmd) {
         case 'remove':
           objects.delete(o.id)
+          if (o === current) current = undefined
+          if (o.id === lastCurve) lastCurve = undefined
+          if (+o.id === next - 1) while (next > 1 && !objects.has(String(next - 1))) next--
           break
         case 'setid': {
           const id = args[0]
@@ -225,6 +244,18 @@ export function parse(commands, existing) {
         case 'setequationparamlist':
           nums.forEach((n, i) => (o.params['k' + i] = n))
           break
+        case 'shiftpoints': {
+          const [index, dir] = nums
+          const neighbor = index + (dir < 0 ? -1 : 1)
+          if (!o.points[index] || !o.points[neighbor] || (dir < 0 && index <= 1)) break
+          const delta = triple(o.points[index]).map((v, i) => v - (o.points[neighbor][i] ?? 0))
+          o.points.splice(index, 1)
+          o.points.forEach((p, i) => {
+            if (dir < 0 ? i < index : i >= index)
+              for (let j = 0; j < 3; j++) p[j] = (p[j] ?? 0) + delta[j]
+          })
+          break
+        }
         case 'removepointat':
           o.points.splice(nums[0], 1)
           break
@@ -251,7 +282,7 @@ export function parse(commands, existing) {
           o.label = args.join(' ')
           break
         case 'setcurve':
-          o.curve = args[0] === 'lastCurve' ? lastCurve : args[0]
+          o.curve = args[0]?.toLowerCase() === 'lastcurve' ? lastCurve : args[0]
           break
         case 'setfire':
           o.fire = args[0]
@@ -294,6 +325,10 @@ export function parse(commands, existing) {
           break
         case 'setequationnbpoints':
           o.samples = nums[0]
+          break
+        case 'settime':
+        case 'settimepercent':
+          if (Number.isFinite(nums[0])) o.seek = { percent: cmd === 'settimepercent', value: nums[0] }
           break
         case 'setspeed':
           o.auto = args[0].startsWith('auto')
@@ -364,6 +399,7 @@ export function parse(commands, existing) {
   }
   return {
     objects,
+    actions,
     view,
     background,
     textures,

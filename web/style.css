@@ -411,7 +411,7 @@ pre {
     gap: 0;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 700px) {
   aside {
     position: absolute;
     right: 0;
@@ -431,13 +431,57 @@ pre {
   #clock {
     font-size: 16px;
   }
-  #windows {
-    position: sticky;
-    right: 0;
-    background: var(--panel);
+  header {
+    display: grid;
+    grid-template-columns: repeat(14, 1fr);
+    grid-template-rows: 34px 34px;
+    gap: 0;
+    height: 70px;
+    padding: 0 4px;
   }
-  #windows button:not(:last-child) {
+  header strong {
+    grid-column: 1/4;
+  }
+  header i,
+  header .spacer {
     display: none;
+  }
+  header .icon {
+    width: min(6.9vw, 36px);
+    height: 31px;
+  }
+  #tools {
+    grid-column: 4/15;
+    justify-content: space-between;
+  }
+  #view {
+    grid-column: 1/8;
+    justify-content: space-between;
+  }
+  #windows {
+    grid-column: 8/15;
+    justify-content: space-between;
+  }
+  aside {
+    top: 70px;
+  }
+  #rate {
+    width: 52px;
+  }
+  #transport {
+    gap: 0;
+  }
+  #clock {
+    width: 12.2ch;
+  }
+  #filetools button {
+    width: 24px;
+  }
+  #Files > .row > b {
+    display: none;
+  }
+  #filetools {
+    justify-content: space-between;
   }
 }
 a {
@@ -692,7 +736,7 @@ input[type='range']::-webkit-slider-thumb {
   width: 26px;
   padding: 4px;
 }
-@media (min-width: 641px) {
+@media (min-width: 701px) {
   aside {
     position: relative;
     width: min(var(--width, clamp(305px, 25vw, 390px)), 65vw);
@@ -734,4 +778,16 @@ input[type='range']::-webkit-slider-thumb {
 .ask button[type='submit'] {
   background: var(--accent);
   color: var(--inverse);
+}
+#subtabs button {
+  padding: 0 3px;
+  font-size: 11px;
+  height: 30px;
+}
+#Ports summary {
+  padding-left: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#Ports details[open] summary {
+  font-weight: 600;
 }

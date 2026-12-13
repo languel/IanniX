@@ -294,6 +294,7 @@ function outliner(score, selection, select, edit, allowed) {
   panel.scrollTop = y
 }
 export function inspector({
+  fire,
   doc,
   score,
   selection,
@@ -369,6 +370,7 @@ export function inspector({
       if (o.type === 'cursor') cursor(info, o, set, score)
       if (o.type === 'curve') curve(info, o, set, edit)
       if (o.type === 'trigger') {
+        button(heading, 'Fire trigger', () => fire(o), CircleDot)
         field(group, 'Duration', o.triggeroff ?? 1, (v) => set('triggerOff', v))
         const names = {
           '': 'None',

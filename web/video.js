@@ -1,16 +1,25 @@
 import { publish, subscribe } from './stream.js'
-import { $ } from './ui.js'
+import { $, button } from './ui.js'
+import { Projector } from 'lucide'
 export function videoSharing(canvas, render, report) {
   const source = document.querySelector('#source')
   const share = document.querySelector('#share')
   const input = document.querySelector('#input')
   let output, stream
+  const performanceButton = button($('windows'), 'Performance mode', () => share.click(), Projector)
+  function reflect(on) {
+    performanceButton.classList.toggle('on', on)
+    performanceButton.setAttribute('aria-pressed', on)
+    share.textContent = on ? 'Close output' : 'Open output'
+  }
+  reflect(false)
   function stop() {
     stream?.getTracks().forEach((t) => t.stop())
     stream = null
-    output?.close()
+    const popup = output
     output = null
-    share.textContent = 'Open output'
+    popup?.close()
+    reflect(false)
   }
   share.onclick = () => {
     if (output) return stop()
@@ -27,7 +36,20 @@ export function videoSharing(canvas, render, report) {
       video.playsInline = true
       video.srcObject = stream = canvas.captureStream(60)
       doc.body.append(video)
-      share.textContent = 'Close output'
+      reflect(true)
+      const fullscreen = () =>
+        doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen()
+      video.ondblclick = fullscreen
+      video.title = 'Double-click for fullscreen'
+      output.onkeydown = (e) => {
+        if (e.key === 'f') fullscreen()
+        if (e.key === ' ') {
+          e.preventDefault()
+          $('transport').children[1].click()
+        }
+        if (e.key === 'Home') $('transport').children[0].click()
+        if (e.key === 'Escape' && !doc.fullscreenElement) stop()
+      }
       output.addEventListener('pagehide', stop, { once: true })
     } catch (e) {
       stop()

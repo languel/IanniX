@@ -102,7 +102,7 @@ export function interaction(canvas, render, read, select, edit, selection, allow
     drag.end = p
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
-    const u = drag.view.zoom / (10 * canvas.clientWidth)
+    const u = 1 / render.unit
     if (drag.mode === 'pan')
       score.view.center = [
         drag.view.center[0] - dx * u,

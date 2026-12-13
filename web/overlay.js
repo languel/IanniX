@@ -1,4 +1,4 @@
-import { position, vec } from './engine.js'
+import { vec } from './engine.js'
 import { Vector3 } from 'three/webgpu'
 function editable(o) {
   return o?.type === 'curve' && !o.ellipse && !o.equation && !o.text && !o.resize
@@ -18,9 +18,8 @@ export function overlay(canvas, render) {
   return function draw(score, selection, drag, time) {
     const first = selection.size === 1 ? score.objects.get(selection.values().next().value) : null
     const handles = editable(first) && score.view.rotate.every((v) => !v)
-    const showLabels = render.settings.labels && score.hasLabels
     const preview = drag?.end && ['Circle', 'Straight curve', 'Smooth curve', 'box'].includes(drag.mode)
-    if (!handles && !showLabels && !preview && clear) return
+    if (!handles && !preview && clear) return
     const dpr = Math.min(2, devicePixelRatio)
     if (layer.width !== canvas.width || layer.height !== canvas.height) {
       layer.width = canvas.width
@@ -28,16 +27,8 @@ export function overlay(canvas, render) {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
-    clear = !handles && !showLabels && !preview
+    clear = !handles && !preview
     ctx.fillStyle = ctx.strokeStyle = render.settings.dark ? '#e9e8e5' : '#333'
-    if (showLabels) {
-      ctx.font = '11px -apple-system, sans-serif'
-      for (const o of score.objects.values()) {
-        if (!o.label) continue
-        const [x, y] = render.screen(o.type === 'cursor' ? position(o, time).point : vec(o.pos), o)
-        ctx.fillText(o.label.toUpperCase(), x + 11, y - 10)
-      }
-    }
     if (handles) {
       ctx.fillStyle = render.settings.dark ? '#1b1b1b' : '#ebebe9'
       ctx.strokeStyle = render.settings.dark ? '#ffd0b1' : '#96401c'

@@ -1,13 +1,10 @@
-// Optional loopback-only OSC transport for local development and preview servers.
+// Optional loopback-only message transport for local development and preview servers.
 // Hardware endpoints are set in Config, never by a loaded score.
 import { createSocket } from 'node:dgram'
 import { WebSocketServer } from 'ws'
 import { fromBuffer, toBuffer } from 'osc-min'
 const local = '127.0.0.1'
-function port(value) {
-  if (!Number.isInteger(value) || value < 1 || value > 65535) throw Error('Invalid OSC port')
-  return value
-}
+import { openPort, port } from './ports.js'
 function decode(packet, send) {
   if (packet.oscType === 'bundle') {
     for (const child of packet.elements) decode(child, send)
@@ -16,7 +13,8 @@ function decode(packet, send) {
 export function attachBridge(http) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 })
   http.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/iannix/osc') return
+    const protocol = req.url?.match(/^\/iannix\/(osc|udp|tcp|http)$/)?.[1]
+    if (!protocol) return
     const host = req.headers.host
     if (
       !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
@@ -27,7 +25,7 @@ export function attachBridge(http) {
       return
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      let udp, destination
+      let udp, destination, channel
       const send = (data) => {
         if (ws.readyState === 1 && ws.bufferedAmount < 1048576) ws.send(JSON.stringify(data))
       }
@@ -37,11 +35,20 @@ export function attachBridge(http) {
       }
       ws.on('error', () => ws.terminate())
       ws.on('close', () => {
+        channel?.close()
         if (udp) udp.close()
       })
       ws.on('message', (raw) => {
         try {
           const config = JSON.parse(raw)
+          if (protocol !== 'osc') {
+            if (!channel) channel = openPort(protocol, config, send, fail)
+            else if (config.ticket) channel.reply?.(config)
+            else if (Array.isArray(config) && config.length <= 4096) {
+              for (const message of config) channel.write(message)
+            } else throw Error('Invalid message batch')
+            return
+          }
           if (!udp) {
             destination = port(config.out)
             const input = config.in ? port(config.in) : 0

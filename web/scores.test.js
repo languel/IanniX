@@ -185,7 +185,9 @@ test('timeline emits curve contacts with normalized coordinates', () => {
     ]),
   )
   const packets = []
-  const m = new Messages((url, args) => packets.push(args))
+  const m = new Messages((url, args) => {
+    if (url.startsWith('osc:')) packets.push(args)
+  })
   m.attach(s)
   m.advance(0, 5)
   assert.equal(packets.length, 1)
@@ -227,4 +229,110 @@ test('direct group camera transforms leave global view untouched', async () => {
   direct(s, 'rotate', ['pulsar', 0, -70, 15])
   assert.deepEqual(s.groups.get('pulsar'), { rotate: [0, -70, 15], zoom: 2 })
   assert.deepEqual(s.view.rotate, [1, 2, 3])
+})
+
+test('cursor local seek, loop number, distance and message deltas', () => {
+  const s = prepare(
+    parse([
+      'add curve 1',
+      'setPointAt current 1 4 0',
+      'add cursor 2',
+      'setCurve current 1',
+      'setTimePercent current 0.5',
+      'setPattern current 0 0 1',
+      'setMessage current 1, osc://ip_out:port_out/d cursor_xPos_delta cursor_time_delta cursor_nb_loop curve_id cursor_message_id',
+    ]),
+  )
+  const c = s.cursors[0]
+  assert.equal(position(c, 0).point.x, 2)
+  const records = []
+  const m = new Messages((url, args) => records.push(args))
+  m.attach(s)
+  m.advance(0, 0.25)
+  m.advance(0.25, 1)
+  m.advance(1, 2.5)
+  assert.deepEqual(records[1], [0.75, 0.75, 0, 1, 1])
+  assert.equal(records[2][2], 1)
+})
+test('trigger gates emit 127 then 0 and reset cancels pending releases', async () => {
+  const s = prepare(
+    parse([
+      'add trigger 1',
+      'setTriggerOff current 0.012',
+      'setMessage current 1, serial:// gate trigger_value trigger_message_id',
+    ]),
+  )
+  const records = []
+  const m = new Messages((url, args) => records.push(args))
+  m.attach(s)
+  m.trigger(s.triggers[0], 0)
+  await new Promise((resolve) => setTimeout(resolve, 24))
+  assert.deepEqual(records, [
+    ['gate', 127, 0],
+    ['gate', 0, 1],
+  ])
+  m.trigger(s.triggers[0], 1)
+  m.reset()
+  await new Promise((resolve) => setTimeout(resolve, 24))
+  assert.equal(records.length, 3)
+})
+test('score transport actions are ordered and separate from score edits', () => {
+  const s = parse([
+    'add trigger 1',
+    'goto 4',
+    'trig current',
+    'play 2',
+    'sendMessage serial:// note 9',
+    'stop',
+  ])
+  assert.deepEqual(s.actions, [
+    ['goto', '4'],
+    ['trig', '1'],
+    ['play', '2'],
+    ['sendmessage', 'serial://', 'note', '9'],
+    ['stop', undefined],
+  ])
+})
+import { change, record } from './changes.js'
+test('live edits persist across file reopen without recording transport or replaying a trigger', async () => {
+  let source = empty
+  let s = prepare(parse([]))
+  for (const command of [
+    'add curve 1',
+    'setPointAt current 1 3 0',
+    'setPos 1 1 0',
+    'setPos 1 -1.5 0',
+    'add cursor 2',
+    'setCurve 2 1',
+    'goto 1.5',
+    'trig 1',
+  ]) {
+    s = change(s, [command])
+    source = record(source, [command])
+  }
+  assert.equal(source.match(/setPos/g).length, 1)
+  assert.doesNotMatch(source, /trig 1|goto 1.5/)
+  const restored = prepare((await execute(lib, source)).score)
+  assert.equal(restored.objects.size, 2)
+  assert.deepEqual(position(restored.cursors[0], 1.5).point.toArray(), [0, 0, 0])
+  assert.throws(() => change(s, ['setPos 1 nope 1']), /Invalid value/)
+  assert.deepEqual(s.objects.get('1').pos, [-1.5, 0, 0])
+})
+
+test('lastCurve aliases and shifted points preserve native command targeting', () => {
+  const s = parse([
+    'add curve 1',
+    'setPointAt current 1 2 1',
+    'setPointAt current 2 4 2',
+    'setPointAt current 3 7 2',
+    'add cursor 2',
+    'setCurve current lastcurve',
+    'shiftPoints lastCurve 1 1',
+  ])
+  assert.deepEqual(s.objects.get('1').points, [
+    [0, 0, 0],
+    [2, 1, 0],
+    [5, 1, 0],
+  ])
+  assert.equal(s.objects.get('2').curve, '1')
 })

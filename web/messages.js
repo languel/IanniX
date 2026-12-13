@@ -1,14 +1,15 @@
+import { format } from './timing.js'
 import { expression, sampleCurve } from './expressions.js'
 import { position, crossings, prepare, collisions } from './engine.js'
 export const defaults = {
   curve:
-    '20, osc://ip_out:port_out/curve collision_curve_id collision_curve_group_id collision_value_x collision_value_y collision_value_z collision_xPos collision_yPos collision_zPos',
+    '20, osc://ip_out:port_out/curve collision_curve_id collision_curve_group_id collision_value_x collision_value_y collision_value_z collision_xPos collision_yPos collision_zPos, tcp:// curve collision_curve_id collision_curve_group_id collision_value_x collision_value_y collision_value_z collision_xPos collision_yPos collision_zPos',
   cursor:
-    '20, osc://ip_out:port_out/cursor cursor_id cursor_group_id cursor_value_x cursor_value_y cursor_value_z cursor_xPos cursor_yPos cursor_zPos',
+    '20, osc://ip_out:port_out/cursor cursor_id cursor_group_id cursor_value_x cursor_value_y cursor_value_z cursor_xPos cursor_yPos cursor_zPos, tcp:// cursor cursor_id cursor_group_id cursor_value_x cursor_value_y cursor_value_z cursor_xPos cursor_yPos cursor_zPos',
   trigger:
-    '1, osc://ip_out:port_out/trigger trigger_id trigger_group_id trigger_value_x trigger_value_y trigger_value_z trigger_xPos trigger_yPos trigger_zPos cursor_id cursor_group_id, midi://midi_out/notef 1 trigger_value_y trigger_value_x trigger_duration',
+    '1, osc://ip_out:port_out/trigger trigger_id trigger_group_id trigger_value_x trigger_value_y trigger_value_z trigger_xPos trigger_yPos trigger_zPos cursor_id cursor_group_id, midi://midi_out/notef 1 trigger_value_y trigger_value_x trigger_duration, tcp:// trigger trigger_id trigger_group_id trigger_value_x trigger_value_y trigger_value_z trigger_xPos trigger_yPos trigger_zPos cursor_id cursor_group_id',
   transport:
-    '0, osc://ip_out:port_out/transport status global_time global_time_verbose nb_triggers nb_cursors nb_curves',
+    '0, osc://ip_out:port_out/transport status global_time global_time_verbose nb_triggers nb_cursors nb_curves, tcp:// transport status nb_triggers nb_cursors nb_curves',
 }
 function typed(token) {
   return token !== '' && Number.isFinite(+token) ? +token : token
@@ -24,10 +25,11 @@ export function compilePattern(pattern) {
       continue
     }
     if (!action) {
-      action = { url: token, values: [] }
+      action = { url: token, values: [], names: [] }
       actions.push(action)
       continue
     }
+    action.names.push(token)
     if (token.startsWith('{')) action.values.push(expression(token.slice(1, -1))[0])
     else action.values.push((env) => (Object.hasOwn(env, token) ? env[token] : typed(token)))
   }
@@ -36,6 +38,8 @@ export function compilePattern(pattern) {
 function globalValues(score, time) {
   return {
     global_time: time,
+    global_time_verbose: format(time),
+    timetag: Date.now(),
     nb_triggers: score.triggers.length,
     nb_cursors: score.cursors.length,
     nb_curves: score.curves.length,
@@ -62,17 +66,42 @@ export function values(score, c, time, t, contact) {
   }
   if (contact) {
     add(contact.curve, contact.point.toArray(), 'collision')
-    env.collision_curve_id = env.collision_id
-    env.collision_curve_group_id = env.collision_group_id
-    env.collision_curve_label = env.collision_label
+    add(contact.curve, contact.curve.pos, 'collision_curve')
+    env.collision_distance = state.point.distanceTo(contact.point)
   }
+  if (c.track) add(c.track, c.track.pos, 'curve')
   add(c, state.point.toArray(), 'cursor')
+  const aed = (x, y, z) => {
+    const d = Math.hypot(x, y, z)
+    return [
+      x && y ? ((Math.atan2(y, x) * 180) / Math.PI + 270) % 360 : 0,
+      z && d ? (Math.atan2(z, d) * 180) / Math.PI : 0,
+      d,
+    ]
+  }
+  const absolute = aed(...state.point.toArray()),
+    relative = aed(env.cursor_value_x, env.cursor_value_y, env.cursor_value_z)
+  for (let i = 0; i < 3; i++) {
+    env['cursor_' + 'aed'[i] + 'Pos'] = absolute[i]
+    env['cursor_value_' + 'aed'[i]] = relative[i]
+    env['cursor_s' + 'xyz'[i] + 'Pos'] = 0
+    env['cursor_value_s' + 'xyz'[i]] = 0
+  }
+  env.cursor_nb_loop = state.loop ?? 0
+  env.cursor_message_id = c.messageId ?? 0
   env.cursor_time_percent = state.fraction ?? 0
   env.cursor_time = (state.fraction ?? 0) * (c.track?.length || 0)
   env.cursor_angle = (Math.atan2(-state.normal.x, state.normal.y) * 180) / Math.PI
   if (t) {
     add(t, t.pos, 'trigger')
-    env.trigger_value = 1
+    env.trigger_value = 127
+    env.trigger_message_id = t.messageId ?? 0
+    const delta = state.point
+      .clone()
+      .set(...t.pos)
+      .sub(state.point)
+    env.trigger_distance = delta.length()
+    env.trigger_side = Number(delta.dot(state.normal) > 0)
     env.trigger_duration = t.triggeroff ?? 1
   }
   return env
@@ -126,15 +155,27 @@ export class Messages {
     this.output = output
   }
   reset() {
+    for (const timer of this.releases?.values() ?? []) clearTimeout(timer)
+    this.releases = new Map()
+    this.previous = new Map()
     this.last = new Map()
   }
   emit(owner, env) {
+    if (owner.type === 'cursor') {
+      const previous = this.previous.get(owner)
+      for (const key of Object.keys(env)) {
+        if (key.startsWith('cursor_') && typeof env[key] === 'number')
+          env[key + '_delta'] = env[key] - (previous?.[key] ?? 0)
+      }
+      this.previous.set(owner, env)
+    }
+    if (owner.type) owner.messageId = (owner.messageId ?? 0) + 1
     const { actions } = owner.patterns
-    for (const { url, values } of actions) {
+    for (const { url, values, names } of actions) {
       const args = values.map((f) => f(env))
       if (url === 'direct://') {
         if (direct(this.score, String(args[0]), args.slice(1))) this.changed = true
-      } else this.output(url, args)
+      } else this.output(url, args, env.global_time, names)
     }
   }
   attach(score) {
@@ -146,6 +187,26 @@ export class Messages {
       o.patterns = compilePattern(pattern)
       if (o.interval !== undefined) o.patterns.ms = o.interval
       o.collision = pattern.includes('collision_')
+    }
+  }
+  send(pattern, time) {
+    this.emit({ patterns: compilePattern('1, ' + pattern) }, globalValues(this.score, time))
+  }
+  trigger(t, time, c) {
+    if (t?.type !== 'trigger' || !t.active || t.mute) return
+    const env = values(this.score, c ?? { id: '', pos: t.pos }, time, t)
+    t.flash = performance.now() + 125
+    this.emit(t, env)
+    if (env.trigger_duration > 0 && /\btrigger_value\b/.test(t.message)) {
+      clearTimeout(this.releases.get(t))
+      const timer = setTimeout(
+        () => {
+          this.releases.delete(t)
+          this.emit(t, { ...env, trigger_value: 0, trigger_message_id: t.messageId })
+        },
+        Math.min(2147483647, env.trigger_duration * 1000),
+      )
+      this.releases.set(t, timer)
     }
   }
   transport(status, time, verbose) {
@@ -169,8 +230,9 @@ export class Messages {
       )
         continue
       const elapsed = (to - (this.last.get(c) ?? -Infinity)) * 1000
-      if (elapsed < c.patterns.ms || (!c.repeat && from >= c.period + c.delay)) continue
-      this.last.set(c, to)
+      if (to < c.delay || elapsed < c.patterns.ms || (!c.repeat && from >= c.period + c.delay)) continue
+      const ms = c.patterns.ms
+      this.last.set(c, ms > 0 && Number.isFinite(elapsed) ? to - (elapsed % ms) / 1000 : to)
       if (c.collision) {
         for (const contact of collisions(score, c, to)) this.emit(c, values(score, c, to, null, contact))
       } else this.emit(c, values(score, c, to))
@@ -179,8 +241,7 @@ export class Messages {
       if (t.mute || c.mute || !(audible(c) || audible(t) || audible(c.track))) continue
       if ((time - (this.last.get(t) ?? -Infinity)) * 1000 < t.patterns.ms) continue
       this.last.set(t, time)
-      t.flash = time + 0.125
-      this.emit(t, values(score, c, time, t))
+      this.trigger(t, time, c)
     }
     if (this.changed) prepare(score)
     return this.changed
