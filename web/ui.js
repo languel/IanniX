@@ -30,10 +30,12 @@ export function field(
 ) {
   const input = el(row(parent, label), 'input')
   input.type = type
+  if (type === 'checkbox') input.checked = !!value
   input.value = value
   input.setAttribute('aria-label', label)
   if (type === 'number') input.step = 'any'
-  input.onchange = () => onchange(type === 'number' ? Number(input.value) : input.value)
+  input.onchange = () =>
+    onchange(type === 'checkbox' ? input.checked : type === 'number' ? Number(input.value) : input.value)
   return input
 }
 export function tabs(parent, names, glyphs = [], onShow) {
@@ -119,29 +121,66 @@ export function makeMixer(audio, changed) {
   })
 }
 
-export function ask(title, value, action, hint = '') {
+function popup(title, action, build) {
   return new Promise((resolve) => {
     const dialog = el(document.body, 'dialog', '', 'ask')
+    dialog.setAttribute('aria-label', title)
     const form = el(dialog, 'form')
     form.method = 'dialog'
-    const label = el(form, 'label', title)
-    const input = el(label, 'input')
-    input.value = value
-    input.required = true
-    input.setAttribute('aria-label', title)
-    input.autocomplete = 'off'
-    if (hint) el(form, 'small', hint)
-    const actions = el(form, 'div')
+    el(form, 'b', title)
+    const result = build(form)
+    const actions = el(form, 'div', '', 'actions')
     const cancel = button(actions, 'Cancel', () => dialog.close())
     cancel.type = 'button'
     const ok = button(actions, action)
     ok.type = 'submit'
     ok.value = 'ok'
     dialog.onclose = () => {
-      resolve(dialog.returnValue === 'ok' ? input.value : null)
+      const value = dialog.returnValue === 'ok' ? result() : null
       dialog.remove()
+      resolve(value)
     }
     dialog.showModal()
-    input.select()
+    form.querySelector('input')?.select()
+  })
+}
+
+export function confirmAction(title, action) {
+  return popup(title, action, () => () => true)
+}
+
+export function ask(title, value, action, hint = '') {
+  return popup(title, action, (form) => {
+    const input = el(form, 'input')
+    input.value = value
+    input.required = true
+    input.setAttribute('aria-label', title)
+    input.autocomplete = 'off'
+    if (hint) el(form, 'small', hint)
+    return () => input.value
+  })
+}
+
+export function askParameters(title, parameters, values = {}) {
+  return popup(title, 'Apply', (form) => {
+    const groups = new Map()
+    const fields = parameters.map(({ category, label, key, value }) => {
+      if (!groups.has(category)) {
+        const group = el(form, 'fieldset')
+        if (category) el(group, 'legend', category)
+        groups.set(category, group)
+      }
+      const input = el(el(groups.get(category), 'label', label || key), 'input')
+      const numeric = typeof value === 'number'
+      if (numeric) {
+        input.type = 'number'
+        input.step = 'any'
+        input.required = true
+      }
+      input.value = Object.hasOwn(values, key) ? values[key] : value
+      input.autocomplete = 'off'
+      return () => [key, numeric ? input.valueAsNumber : input.value]
+    })
+    return () => Object.fromEntries(fields.map((read) => read()))
   })
 }

@@ -1,3 +1,4 @@
+import { defaultColors, defaultTextures } from './resources.js'
 import { hsv } from './colors.js'
 import { pathPoints } from './vector.js'
 import { sampleCurve } from './expressions.js'
@@ -10,6 +11,7 @@ export async function createSession(
   source,
   values = {},
   seed = Math.floor(Math.random() * 4294967296),
+  configure,
 ) {
   const vm = (await getQuickJS()).newContext()
   vm.runtime.setMemoryLimit(48 * 1024 * 1024)
@@ -69,14 +71,27 @@ export async function createSession(
  __ix.parameters.push({category,label,key,value});
  globalThis[key]=Object.hasOwn(__ix.overrides,key)?__ix.overrides[key]:value;
  },
- meta(){}, restoreMixer(s){__ix.mixer=String(s)}
+ meta(title){__ix.title=String(title)}, restoreMixer(s){__ix.mixer=String(s)}
  };
  var nx=iannix;
  "ready"`)
     evaluate(library + '\n"ready"', 'library.js')
     evaluate(source + '\n"ready"', 'score.iannix')
+    const setup = JSON.parse(evaluate(`
+ if (typeof askUserForParameters === 'function') askUserForParameters()
+ else if (typeof askForParameters === 'function') askForParameters()
+ else if (typeof onConfigure === 'function') onConfigure()
+ JSON.stringify({ parameters: __ix.parameters, title: __ix.title })`))
+    if (configure && setup.parameters.length) {
+      const answers = await configure(setup)
+      evaluate(`
+ for (const [key, value] of Object.entries(JSON.parse(${JSON.stringify(JSON.stringify(answers))}))) {
+   globalThis[key] = value
+ }
+ "ready"`)
+    }
     const raw = evaluate(`
- for(const fn of [typeof askUserForParameters==='function'?'askUserForParameters':'onConfigure',typeof makeWithScript==='function'?'makeWithScript':'onCreate','madeThroughGUI','madeThroughInterfaces','alterateWithScript']){
+ for(const fn of [typeof makeWithScript==='function'?'makeWithScript':'onCreate','madeThroughGUI','madeThroughInterfaces','alterateWithScript']){
  if(typeof globalThis[fn]==='function') globalThis[fn]()
  }
  JSON.stringify({commands:__ix.commands.splice(0),parameters:__ix.parameters,mixer:__ix.mixer})`)
@@ -117,10 +132,10 @@ const triple = ([x = 0, y = 0, z = 0]) => [x, y, z].map(Number)
 export function parse(commands, existing) {
   const objects = existing?.objects ?? new Map(),
     warnings = new Set(existing?.warnings),
-    colors = existing?.colors ?? new Map(),
+    colors = existing?.colors ?? new Map(defaultColors),
     groups = existing?.groups ?? new Map()
   const view = existing?.view ?? { zoom: 100, center: [0, 0, 0], rotate: [0, 0, 0], speed: 1 }
-  const textures = existing?.textures ?? new Map()
+  const textures = existing?.textures ?? new Map(defaultTextures)
   let background = existing?.background,
     current = objects.get(existing?.current),
     lastCurve = existing?.lastCurve,
@@ -179,9 +194,9 @@ export function parse(commands, existing) {
     }
     if (cmd === 'registertexture') {
       const item = { box: nums.slice(0, 4), file: args.slice(4).join(' ') }
-      if (item.file) textures.set(target, item)
+      if (args.length >= 4) textures.set(target, item)
       else textures.delete(target)
-      background = textures.get('background')
+      background = textures.get('background')?.file ? textures.get('background') : undefined
       continue
     }
     if (['log', 'goto', 'play', 'stop', 'fastrewind', 'sendmessage', 'trig'].includes(cmd)) {
@@ -326,6 +341,8 @@ export function parse(commands, existing) {
           o.points = pathPoints(args.slice(1).join(' '), nums[0])
           break
         case 'setpointslines':
+          for (const key of ['equation', 'ellipse', 'text', 'scale', 'resize', 'baseSize', 'smooth'])
+            delete o[key]
           o.points = args.slice(1).map((p) =>
             p
               .split(',')
@@ -362,6 +379,7 @@ export function parse(commands, existing) {
           o.pattern = nums.slice(2)
           o.easing = nums[0]
           break
+        case 'setelasticity':
         case 'setwidth':
         case 'setdepth':
         case 'setsize':
@@ -400,12 +418,12 @@ export function parse(commands, existing) {
           o[cmd.slice(3)] = nums
           break
         case 'settextureinactive':
-          o.inactiveTexture = args[0]
+          o.inactiveTexture = args[0] ?? ''
           break
         case 'settexture':
-          o.inactiveTexture = args[0]
+          o.inactiveTexture = args[0] ?? ''
         case 'settextureactive':
-          o.texture = args[0]
+          o.texture = args[0] ?? ''
           break
         case 'setmessage':
           o.message = args.join(' ')

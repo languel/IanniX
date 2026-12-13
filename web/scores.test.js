@@ -422,3 +422,33 @@ test('lastCurve aliases and shifted points preserve native command targeting', (
   ])
   assert.equal(s.objects.get('2').curve, '1')
 })
+
+test('score configuration waits for typed answers before creating objects', async () => {
+  const source = `
+    function askUserForParameters() {
+      title("Test score")
+      ask("Shape", "Count", "count", 0)
+      ask("Shape", "Label", "label", "untitled")
+    }
+    function makeWithScript() {
+      if (!count) throw Error("created before configuration")
+      run("add trigger " + (count + 1))
+      run("setLabel current " + label)
+    }`
+  const result = await execute(lib, source, {}, 0, async ({title, parameters}) => {
+    assert.equal(title, 'Test score')
+    assert.deepEqual(parameters.map(p => p.value), [0, 'untitled'])
+    return {count: 3, label: 'new shape'}
+  })
+  assert.equal(result.score.objects.get('4').label, 'new shape')
+})
+
+test('downloaded score answers become editable defaults on import', async () => {
+  const { importedParameters } = await import('./document.js')
+  const source = read('Examples/Torus.iannix')
+  const values = { circleMax: 6, speed: 'auto 40' }
+  const restored = importedParameters(serialize({ source, values }))
+  assert.deepEqual(restored.values, values)
+  const result = await execute(lib, restored.source, { ...restored.values, circleMax: 3 })
+  assert.equal(result.score.objects.size, 6)
+})

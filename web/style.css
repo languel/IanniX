@@ -700,7 +700,10 @@ input[type='range']::-webkit-slider-thumb {
   flex: 1;
   color: var(--ink);
 }
-#Info details button.on,
+#Info details button.on {
+  background: var(--active);
+  color: var(--selected-ink);
+}
 #list button.mini.on {
   background: var(--accent);
   color: var(--inverse);
@@ -725,8 +728,21 @@ input[type='range']::-webkit-slider-thumb {
   align-items: center;
 }
 #Info .point .row {
+  flex: 1;
+  gap: 4px;
   min-width: 0;
   padding-right: 0;
+}
+#Info .point label {
+  gap: 3px;
+}
+#Info .point input {
+  padding-inline: 3px;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+#Info .point input::-webkit-inner-spin-button {
+  appearance: none;
 }
 #Info .point .icon {
   margin-right: 6px;
@@ -789,7 +805,7 @@ aside {
 #tabs button {
   padding-inline: 3px;
 }
-@container (max-width: 385px) {
+@container (max-width: 460px) {
   #tabs svg {
     display: none;
   }
@@ -968,7 +984,7 @@ aside {
 .ask small {
   color: var(--muted);
 }
-.ask form div {
+.ask .actions {
   margin-top: 16px;
   display: flex;
   justify-content: flex-end;
@@ -993,3 +1009,240 @@ aside {
 #Ports details[open] summary {
   font-weight: 600;
 }
+
+#Helper {
+  line-height: 1.5;
+}
+#hint {
+  padding: 12px;
+  min-height: 96px;
+  background: var(--field);
+}
+#hint div {
+  margin-top: 4px;
+}
+#Helper > details {
+  border-top: 1px solid var(--line);
+  padding: 4px 0;
+}
+#Helper > details > summary {
+  padding-inline: 12px;
+  font-weight: 600;
+}
+#Helper .row {
+  padding: 4px 12px;
+  border: 0;
+}
+#recentCommands .row {
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-block: 7px;
+}
+#recentCommands .row + .row {
+  border-top: 1px solid var(--line);
+}
+#recentCommands .row div {
+  min-width: 0;
+}
+#Helper code {
+  display: block;
+  font: 11px/1.5 var(--mono);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+#Helper small, #Helper .empty, #commandList details div {
+  color: var(--muted);
+  font-size: 11px;
+}
+#findCommand {
+  width: calc(100% - 24px);
+  margin: 5px 12px;
+}
+#commandList, #recentCommands .empty {
+  padding: 4px 12px;
+}
+#commandList.empty::after {
+  content: 'No matching commands';
+}
+#commandList summary {
+  font: 11px/26px var(--mono);
+  padding: 0;
+}
+#commandList details div {
+  margin: 4px 0 10px;
+}
+#Helper dl {
+  padding: 4px 12px;
+  margin: 0;
+  gap: 6px 10px;
+}
+#Helper dd {
+  margin: 0;
+}
+#desktopHelp > :is(input, select) {
+  width: calc(100% - 24px);
+  margin: 4px 12px;
+}
+#desktopHelp > div,
+#desktopHelp article {
+  padding: 5px 12px;
+}
+#desktopHelp details > :is(article, summary) {
+  padding-inline: 0;
+}
+#desktopHelp article,
+#desktopHelp code,
+#recentCommands small {
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#desktopHelp article {
+  line-height: 1.55;
+  margin-bottom: 8px;
+}
+#desktopHelp b {
+  display: block;
+  padding-top: 10px;
+  color: var(--muted);
+}
+#desktopHelp code {
+  margin-block: 5px;
+}
+.commandDescription {
+  font-size: 11px;
+  margin-bottom: 3px;
+  overflow-wrap: anywhere;
+}
+#desktopHelp > div:empty {
+  display: none;
+}
+#desktopHelp summary {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#Helper :is(summary, select):focus {
+  outline: none;
+}
+#Helper :is(summary, select):focus-visible {
+  background-color: var(--active);
+}
+#Helper .commandExample {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--ink);
+  margin: 4px 0;
+}
+#Helper .commandExample code,
+#recentCommands code {
+  white-space: pre-wrap;
+  min-width: 0;
+}
+#Helper .commandExample:not([hidden]) + .signature {
+  color: var(--muted);
+}
+.ask {
+  max-height: 85dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.ask fieldset {
+  margin: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 5px 0 0;
+  min-width: 0;
+}
+.ask legend {
+  color: var(--muted);
+  padding: 0 8px 0 0;
+}
+.ask fieldset label {
+  justify-content: space-between;
+  white-space: pre-line;
+  gap: 10px;
+  margin-top: 6px;
+}
+.ask fieldset input {
+  flex: 0 0 42%;
+  margin: 0;
+}
+#Info .infoTabs {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 2;
+}
+#Info .infoTabs button {
+  padding: 0 3px;
+  font-size: 11px;
+  flex: 1 1 auto;
+  height: 30px;
+}
+#Info .infoTabs button.on {
+  background: var(--active);
+}
+#Info .textureTable {
+  display: grid;
+  grid-template-columns: minmax(90px, 2fr) minmax(55px, 1.4fr) repeat(4, minmax(38px,1fr)) 24px;
+  align-items: center;
+  overflow: auto;
+  padding: 0 8px;
+  gap: 3px;
+  font-size: 11px;
+}
+.textureTable b {
+  color: var(--muted);
+  font-weight: 500;
+}
+.textureRow { display: contents; }
+.textureRow > span { grid-column: 1; }
+.textureRow input, .textureRow button:not(.icon) {
+  padding-inline: 3px;
+  width: 100%;
+  font-size: 11px;
+  appearance: textfield;
+}
+.textureRow input::-webkit-inner-spin-button { appearance: none; }
+.textureRow button:not(.icon) { justify-content: start; }
+.textureRow img { width: 18px; height: 18px; object-fit: contain; }
+.textureRow span, .textureRow button, .colorList span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#Info .colorList {
+  max-height: 31vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#Info .colorList .row span { flex: 1; }
+#Info .colorList .row input[type=color] { flex: 0 0 36px; padding: 0; cursor: pointer; }
+#Info .colorList .row input[type=number] { flex: 0 0 49px; padding: 2px 3px; }
+#Info .colorList .row:nth-child(odd) { background: var(--hover); }
+#Info .textureRow .icon { width: 23px; }
+#Info details .row input[type=range] + input { flex: 0 0 25%; }
+@container (max-width: 390px) {
+  .textureRow > span { font-size: 10px; }
+  .textureRow button span { display: none; }
+  #Info .textureRow button:not(.icon) { justify-content: center; }
+  #Info .textureTable {
+    grid-template-columns: minmax(86px, 2.5fr) minmax(32px, 1fr) repeat(4, minmax(31px, 1fr)) 21px;
+    padding: 0 4px;
+    gap: 2px;
+  }
+  #Info .infoTabs button { padding: 0 1px; font-size: 10px; }
+}
+#Info .colorList input[type=color] {
+  background: repeating-conic-gradient(#9995 0 25%, transparent 0 50%) 0/8px 8px;
+}
+#Info .colorList input::-webkit-color-swatch-wrapper { padding: 0; }
+#Info .colorList input::-webkit-color-swatch { opacity: var(--alpha); border: 0; }
+#Info .row:has([aria-label="Resample as"]) :is(input,select) { flex: 1 1 60px; }
+#Info .row:has([aria-label="Resample as"]) button { flex: none; }
+#Info .row:has([aria-label="Resample as"]) select { flex-basis: 86px; }
+#Info .textureTable b { font-size: 10px; }

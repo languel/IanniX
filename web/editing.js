@@ -134,3 +134,23 @@ export function duplicate(objects, next, dx = 0.5, dy = -0.5) {
   }
   return { ids: [...ids.values()], commands }
 }
+
+// Walk the prepared distance table once, including both endpoints.
+export function resampleCurve(curve, count, mode) {
+  if (!Number.isInteger(count) || count < 2 || count > 32767 || !curve.length)
+    throw Error('Choose 2–32767 points on a nonempty curve.')
+  const triggers = mode === 'Triggers'
+  const result = triggers ? [] : ['setPointsLines ' + curve.id + ' 1']
+  let j = 1
+  for (let i = 0; i < count; i++) {
+    const d = (curve.length * i) / (count - 1)
+    while (j < curve.dist.length - 1 && curve.dist[j] < d) j++
+    const a = curve.dist[j - 1]
+    const point = curve.path[j - 1].clone().lerp(curve.path[j], (d - a) / (curve.dist[j] - a || 1))
+    const xyz = point.toArray().map((v, k) => +(v - (triggers ? 0 : curve.pos[k])).toFixed(6))
+    if (triggers) result.push('add trigger auto', 'setPos current ' + xyz.join(' '))
+    else
+      result.push([mode === 'Smooth' ? 'setSmoothPointAt' : 'setPointAt', curve.id, i, ...xyz].join(' '))
+  }
+  return result
+}

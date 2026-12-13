@@ -158,7 +158,10 @@ export function interaction(canvas, render, read, select, edit, selection, allow
     }
     if (drag.mode === 'point') {
       const { curve, index } = drag
-      curve.points[index].splice(0, 2, p[0] - curve.pos[0], p[1] - curve.pos[1])
+      const point = curve.points[index]
+      drag.target = [p[0] - curve.pos[0], p[1] - curve.pos[1]]
+      for (let i = 0; i < 2; i++)
+        point[i] += (drag.target[i] - point[i]) / Math.max(1, curve.elasticity || 1)
       prepare(score)
       render.updateGeometry()
     }
@@ -183,7 +186,7 @@ export function interaction(canvas, render, read, select, edit, selection, allow
   }
   canvas.onpointerup = (e) => {
     if (!drag || drag.pointer !== e.pointerId) return
-    const { mode, start, points, initial, curve, index, before, score } = drag
+    const { mode, start, points, initial, curve, index, before, score, target } = drag
     drag = null
     const { time, auto, score: current } = read()
     if (current !== score) return
@@ -200,6 +203,7 @@ export function interaction(canvas, render, read, select, edit, selection, allow
       return
     }
     if (mode === 'point') {
+      if (target) curve.points[index].splice(0, 2, ...target)
       if (curve.points[index].join() !== before.join()) edit([pointCommand(curve, index)])
       return
     }

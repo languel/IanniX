@@ -1,6 +1,6 @@
 # IanniX web port
 
-The web app lives alongside the native application. Its reference is the local macOS branch at de20215, including the three-voice MIDI example, channel mixer, speaker toggle and rewind on score change. This branch is experimental.
+The web app lives alongside the native application. Its reference is the local macOS branch at de20215, including the three-voice MIDI example, channel mixer, speaker toggle and rewind on score change. This branch is experimental. See the [developer handoff](HANDOFF.md) for branch history and regression checks.
 
 ## Run locally
 
@@ -18,7 +18,7 @@ From `web/`, run `npm test` for the automated suite. For a production preview wi
 
 ## Try a score
 
-Open **Files → Examples → Fractals** and press Space. The blue trigger rings scale with the grid. Open **Glyphs** to see the transport reset and the readers follow the letter outlines. The examples are also useful starting points for editing. Save a local copy before experimenting.
+Open **Files → Examples → Fractals**, choose **Apply** in the parameter dialog and press Space. The blue trigger rings scale with the grid. Open **Glyphs** to see the transport reset and the readers follow the letter outlines. The examples are also useful starting points for editing. Save a local copy before experimenting.
 
 ## Workflows
 
@@ -31,6 +31,18 @@ Open **Files → Examples → Fractals** and press Space. The blue trigger rings
 - Drag the inspector divider to change its width without moving the grid or zooming the score. Double-click the divider to hide the inspector. Hover at the right edge and double-click to restore the same width.
 - Open Timer and drag its digits to move it over the score or inspector. Click × to close it. Space still controls playback.
 - Click the curve logo at the bottom right for About, project links and licenses. The SVG uses the 16 paths from Guillaume Jacquemin’s [IanniX logo score](../Examples/IanniX%20logo.iannix), © IanniX Association, adapted under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### IanniX Helper
+
+Open **Helper** next to Code or click the question mark in the toolbar. Hover over drawing tools to see their gestures. **GUI messages** shows the last ten commands from score edits and transport controls, newest first. Repeated changes to the same point or property replace the preceding value. Opening another score clears the list.
+
+Expand **Desktop · Score render** to read the original IanniX Helper. The topic follows the canvas and toolbar. Select **Guide** or another section to browse the desktop guide, commands, message variables, protocols and JavaScript functions. Search spans all sections. Desktop gestures and commands can differ from this port. The short hints, Commands and Shortcuts describe the web edition.
+
+The offline [desktop reference](desktop-help.json) comes from the IanniX Association’s Qt status tips, inspector tooltips and command definitions. Run `python3 web/extract-helper.py` from the repository root to refresh it after changes to the native sources.
+
+Choose Message, JavaScript, Max or Processing to change the recent messages and command examples. Click the copy icon on a row. The top copy button copies the history in execution order, except for Max where each row creates a separate patch. JavaScript produces `run(...)` calls for the Code tab. Max uses the input port in Config → OSC. Processing targets the [bundled sketch](../Patches/Processing). Enable OSC reception and incoming commands before using external controls. Commands containing `current` depend on the previously targeted object.
+
+Switch from Code to Helper with the caret on a `run(...)` line to see its command syntax. Search **Commands** for syntax and descriptions or expand **Shortcuts** for keyboard and pointer controls.
 
 ### Draw and edit
 
@@ -50,9 +62,29 @@ Draw in the flat view. Option/Alt-double-click the canvas to recenter the top vi
 
 The framed toolbar controls isolate playback and filter which object types the canvas and Cmd+A can select. These filters also appear in Objects. Snap X, Snap Y and object labels can be changed from the toolbar or Info. Files imports SVG paths as editable curves and images as textures.
 
+### Info
+
+Select an object on the canvas or in Objects. Selecting a curve opens 3D Space. Time and Messages become available for a single cursor or trigger. While Helper is open, switch to Info manually to inspect the selection.
+
+| Section | Controls |
+| --- | --- |
+| General | ID, group, label, activity, colors and textures. Expand Score for counts, script parameters and diagnostics. |
+| 3D Space | Position, dimensions, curve points, elasticity, cursor plane and View. Equation curves offer 13 templates, sample count and parameter sliders. |
+| Time | Cursor speed or duration, multiplier, easing, pattern, offsets and duration lock. For triggers, set the active duration. |
+| Messages | Output templates, interval in milliseconds, message text and cursor mapping for X, Y and Z. |
+| Resources | Texture placement and the editable score palette. |
+
+**Resample** replaces the curve with straight or smooth points at the requested count. Choose **Triggers** to place triggers along the curve and keep its geometry. Use Cmd+Z to undo.
+
+**Resources** starts with 34 desktop colors and six texture slots. Click a file cell to assign a local image. X and Y are the center in score units. Width and Height set the extent. The syphon slot uses the browser video input. Restore default colors resets built-in names and leaves custom entries intact. Resource edits participate in undo and browser recovery.
+
+### Score parameters
+
+When you open or run a score that calls `ask()` in `askUserForParameters()`, a dialog groups its numeric and text fields by category. Apply builds the score with those answers. Cancel or Escape keeps the previous score. Edit the answers later under Info → General → Score. Reload recovery reuses the last answers without prompting.
+
 ### Edit scripts
 
-Open **Code** from the sidebar or the top code button. Drag the sidebar divider or expand the editor to give the script more room. Switching tabs keeps your draft. Use **Run** or Cmd+Enter to apply it, then save the score. Saving the score alone does not apply a script draft. **Revert script** discards unapplied edits.
+Open **Code** from the sidebar or the top code button. Drag the sidebar divider or expand the editor to give the script more room. Option/Alt+Z toggles line wrapping in Code. The browser remembers this setting. Switching tabs keeps your draft. Use **Run** or Cmd+Enter to apply it, then save the score. Saving the score alone does not apply a script draft. **Revert script** discards unapplied edits.
 
 ### Connect devices and share output
 
@@ -68,7 +100,7 @@ Smooth curves and explicit Bézier segments use the cubic derivative for cursor 
 
 ## Score scale and type
 
-The horizontal span is 13 score units at zoom 100. Trigger rings have a radius of 0.18 units per Size and a 1.5 CSS pixel stroke. Cursor Width and Depth set the plane dimensions in score units. Cursor Size sets the outline weight in CSS pixels. Leave Fixed size at zero for the authored proportions. Raising it compensates for zoom on trigger radii and reader arrows.
+At zoom 100 a newly opened score spans 13 units horizontally. Resizing the inspector preserves the pixel scale and left edge. Press F to fit the visible area again. Trigger rings have a radius of 0.18 units per Size and a 1.5 CSS pixel stroke. Cursor Width and Depth set the plane dimensions in score units. Cursor Size sets the outline weight in CSS pixels. Leave Fixed size at zero for the authored proportions. Raising it compensates for zoom on trigger radii and reader arrows.
 
 Arial text in the bundled Glyphs example uses local Arimo outlines (SIL OFL, see public/Arimo-LICENSE.txt). Glyph shapes and cursor timing can differ slightly from native Arial. Other font families use a browser raster trace. When a non-curve takes a curve ID, the web editor assigns the displaced curve a spare ID to preserve existing cursor links.
 
@@ -81,14 +113,14 @@ Arial text in the bundled Glyphs example uses local Arimo outlines (SIL OFL, see
 
 ## Verification and remaining differences
 
-The browser smoke test opened each of the 21 bundled examples at zero and started the transport in WebGPU. Selected scenes were also exercised in WebGL 2. The tests cover per-example object counts and cursor paths, smooth turns at simulated 60 fps, loop seams, reverse playback, drawing, selected geometry and message values, three-voice crossings, VM isolation, export and reload, and local network round trips. These checks do not establish identical geometry, event traces, timing or sound.
+An earlier browser smoke test opened each of the 21 bundled examples at zero and started the transport in WebGPU. Selected scenes were also exercised in WebGL 2. The tests cover per-example object counts and cursor paths, smooth turns at simulated 60 fps, loop seams, reverse playback, drawing, selected geometry and message values, three-voice crossings, VM isolation, export and reload, and local network round trips. These checks do not establish identical geometry, event traces, timing or sound.
 
 | Area | Working in this build | Remaining differences or unverified behavior |
 | --- | --- | --- |
-| Score editor | Flat drawing, point edits, group selection, property inspector, copy, duplicate, undo and redo | Advanced Bézier handle editing, native resampling, arrangement commands and selection inside transformed groups |
+| Score editor | Flat drawing, point edits, group selection, five-section inspector, resampling, copy, duplicate, undo and redo | Advanced Bézier handle editing, exact desktop resampling behavior, arrangement commands and selection inside transformed groups |
 | Playback | Independent worker ticks, seek, speed, patterns, easing, cursor planes, trigger gates and curve contacts | Browser scheduling can be throttled. Exact native collision, timing, easing and elasticity behavior needs comparison |
-| Scripts | Isolated QuickJS score functions, parameters, messages, live editor and error locations | Partial command and expression coverage. No unrestricted filesystem, window or system pointer control. Unsupported targets and commands can appear in Info → Score |
-| Storage | Local library, score download, SVG paths and local images | Browser storage is scoped to scheme, hostname and port. Export before clearing site data. No in-place filesystem writeback. Text outlines depend on browser fonts |
+| Scripts | Isolated QuickJS score functions, parameters, messages, live editor and error locations | Partial command and expression coverage. No unrestricted filesystem, window or system pointer control. Unsupported targets and commands can appear in Info → General → Score |
+| Storage | Local library, reload recovery, score download, SVG paths and local images | Browser storage is scoped to scheme, hostname and port. Export before clearing site data. No in-place filesystem writeback. Text outlines depend on browser fonts |
 | Audio and devices | Local GM audio, SoundFont picker, MIDI and serial selection | Physical MIDI and serial devices untested. No native tablet, Kinect, Art-Net or virtual MIDI driver integration |
 | Communication | Local OSC, UDP, TCP, HTTP and WebSocket. Direct object commands can update a saved score | No LAN discovery or remote hosts. HTTP supports text queries, with a subset of property getters. No HTTP image server. Script callback changes are transient |
 | Video | Local WebRTC output and live input on triggers, separate performance window, PNG export | Replaces Syphon with a browser stream. No system-wide Syphon endpoint. Screen capture picker, physical second display and long-running performance sessions still need testing |

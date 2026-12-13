@@ -1,3 +1,4 @@
+import { defaultColors } from './resources.js'
 import { objectSize, readerSize, triggerMetrics } from './marks.js'
 import { labelSprite, placeLabels } from './labels.js'
 import { strokes, tint, cursorStrokes } from './strokes.js'
@@ -80,13 +81,22 @@ export async function createRenderer(canvas) {
       group.scale.setScalar(group.scale.x + ((params.zoom ?? 1) - group.scale.x) / 3)
     }
     root.updateMatrixWorld(true)
+    // Keep viewport mapping in score coordinates as the user pans and zooms.
+    for (const cursor of score.cursors) {
+      if (cursor.boundssourcemode?.[0] !== 2) continue
+      const bounds = (cursor.bounds ??= [])
+      bounds[0] = center[0] + camera.left
+      bounds[1] = center[0] + camera.right
+      bounds[2] = center[1] + camera.bottom
+      bounds[3] = center[1] + camera.top
+    }
   }
   function textureUrl(name) {
     return assets.get(name) ?? images['../Examples/' + name]
   }
-  function build(data, id) {
+  function build(data, id, newView = false) {
     // A new view starts at the native score scale. Resizing only changes the visible extent.
-    if (data.view !== score?.view) {
+    if (!score || newView) {
       referenceWidth = canvas.clientWidth || w
       originX = referenceWidth / 2
     }
@@ -104,21 +114,27 @@ export async function createRenderer(canvas) {
     labels.clear()
     heads.clear()
     const dark = settings.dark
-    scene.background = new T.Color(dark ? 0x1b1b1b : 0xebebe9)
+    const theme = dark ? 'darktheme_' : 'lighttheme_'
+    const resource = (key) => score.colors.get(key) ?? defaultColors.get(key)
+    scene.background = tint(resource(theme + 'background'))
     if (settings.grid) {
-      const p = [],
-        colors = []
-      const color = new T.Color(dark ? 0xffffff : 0)
-      for (let i = -200; i <= 200; i++) {
-        p.push(
-          new T.Vector3(i, -200, 0),
-          new T.Vector3(i, 200, 0),
-          new T.Vector3(-200, i, 0),
-          new T.Vector3(200, i, 0),
-        )
-        for (let j = 0; j < 4; j++) colors.push(...color.toArray())
+      for (const axis of [false, true]) {
+        const points = [],
+          colors = []
+        const shade = resource(theme + (axis ? 'axis' : 'grid'))
+        const color = tint(shade).toArray()
+        for (let i = -200; i <= 200; i++) {
+          if ((i === 0) !== axis) continue
+          points.push(
+            new T.Vector3(i, -200, 0),
+            new T.Vector3(i, 200, 0),
+            new T.Vector3(-200, i, 0),
+            new T.Vector3(200, i, 0),
+          )
+          for (let j = 0; j < 4; j++) colors.push(...color)
+        }
+        makeLines(root, points, colors, (shade[3] ?? 255) / 255)
       }
-      makeLines(root, p, colors, dark ? 0.045 : 0.09)
     }
     if (score.background) {
       const [left, top, right, bottom] = score.background.box
@@ -131,7 +147,10 @@ export async function createRenderer(canvas) {
           new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide, depthWrite: false }),
         )
         plane.position.set((left + right) / 2, (top + bottom) / 2, -0.01)
-        plane.material.transparent = false
+        const backgroundTint = resource('background_texture_tint')
+        plane.material.color.copy(tint(backgroundTint))
+        plane.material.opacity = (backgroundTint[3] ?? 255) / 255
+        plane.material.transparent = plane.material.opacity < 1
         plane.material.alphaTest = 0.01
         plane.renderOrder = -2
         root.add(plane)
@@ -143,7 +162,7 @@ export async function createRenderer(canvas) {
         color = tint(shade),
         opacity = shade[3] / 255
       const group = new T.Group()
-      const name = !t.active && t.inactiveTexture ? t.inactiveTexture : t.texture
+      const name = t.active ? (t.texture ?? 'trigger_active') : (t.inactiveTexture ?? 'trigger_inactive')
       const texture = score.textures.get(name)
       const url = texture && textureUrl(texture.file)
       if (url) {
@@ -193,6 +212,20 @@ export async function createRenderer(canvas) {
         geo,
         new T.MeshBasicMaterial({ color, opacity, transparent: true, side: T.DoubleSide }),
       )
+      const slot = c.active ? (c.texture ?? 'cursor_active') : (c.inactiveTexture ?? 'cursor_inactive')
+      const texture = score.textures.get(slot)
+      const url = texture?.file && textureUrl(texture.file)
+      const map = url ? new T.TextureLoader().load(url) : slot === 'syphon' ? video : null
+      if (map) {
+        const [left, top, right, bottom] = texture?.box ?? [-1, 1, 1, -1]
+        map.colorSpace = T.SRGBColorSpace
+        mesh.geometry.dispose()
+        mesh.geometry = new T.PlaneGeometry(right - left, top - bottom)
+        mesh.geometry.translate((left + right) / 2, (top + bottom) / 2, 0)
+        mesh.material.map = map
+        mesh.material.color.set(0xffffff)
+        mesh.material.opacity = 1
+      }
       heads.set(c, mesh)
       layer(c).add(mesh)
       if (c.depth && c.width) {
@@ -271,7 +304,7 @@ export async function createRenderer(canvas) {
         tangent = new T.Vector3(1, 0, 0),
       } = position(c, time)
       mesh.position.copy(point)
-      mesh.visible = c.active && !stopped && c.width > 0
+      mesh.visible = c.width > 0 && (c.active ? !stopped : !!mesh.material.map)
       mesh.quaternion.setFromRotationMatrix(basis.makeBasis(tangent, normal, binormal))
       const reader = readerSize(c.width, score.view.zoom, settings.autosize)
       mesh.scale.set(reverse ? -reader : reader, reader, reader)
@@ -352,7 +385,8 @@ export async function createRenderer(canvas) {
       score.view.center = root.worldToLocal(bounds.getCenter(new T.Vector3())).toArray()
       const extent = bounds.getSize(new T.Vector3())
       const span = Math.max(extent.x, (extent.y * w) / h)
-      if (span > 0) score.view.zoom = Math.min(2500, Math.max(2, (span * referenceWidth * 10) / (w * 1.3 * 0.84)))
+      if (span > 0)
+        score.view.zoom = Math.min(2500, Math.max(2, (span * referenceWidth * 10) / (w * 1.3 * 0.84)))
       transform()
     },
     snapshot(time, scale) {

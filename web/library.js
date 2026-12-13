@@ -10,8 +10,8 @@ import {
   FolderInput,
   Type,
 } from 'lucide'
-import { el, button, $, report, ask } from './ui.js'
-import { empty, append, serialize } from './document.js'
+import { el, button, $, report, ask, confirmAction } from './ui.js'
+import { empty, append, serialize, importedParameters } from './document.js'
 import { svgCommands } from './vector.js'
 
 function database() {
@@ -92,7 +92,7 @@ export function library(get, open, load, edit, saved) {
         line,
         'Delete ' + key,
         safe(async () => {
-          if (!confirm('Delete “' + key + '” from this browser?')) return
+          if (!(await confirmAction('Delete “' + key + '” from this browser?', 'Delete'))) return
           await query('delete', key)
           if (get().doc.key === key) saved(null)
           await list()
@@ -121,7 +121,8 @@ export function library(get, open, load, edit, saved) {
         .filter(Boolean)
         .join('/')
       if (!key) return
-      if ((await query('get', key)) && !confirm('Replace “' + key + '”?')) return
+      if ((await query('get', key)) && !(await confirmAction('Replace “' + key + '”?', 'Replace')))
+        return
     }
     const entry = { ...doc, name: key.split('/').pop() }
     delete entry.parameters
@@ -149,8 +150,7 @@ export function library(get, open, load, edit, saved) {
         const folder = (f.webkitRelativePath || '').slice(0, -f.name.length)
         await open({
           name: f.name.replace(/\.[^.]+$/, ''),
-          values: {},
-          source: sourceFor(f.name, await f.text()),
+          ...importedParameters(sourceFor(f.name, await f.text())),
           images: images.filter((i) => i.webkitRelativePath.startsWith(folder)),
         })
       })
@@ -231,7 +231,9 @@ export function library(get, open, load, edit, saved) {
   button(bar, 'Download .iannix', download, Download)
   safe(list)()
   return {
-    save, download, highlight,
+    save,
+    download,
+    highlight,
     recover: () => query('get', recoveryKey),
     checkpoint: (entry) => query('put', entry, recoveryKey),
   }

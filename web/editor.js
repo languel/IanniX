@@ -6,7 +6,7 @@ import {
   highlightActiveLineGutter,
   drawSelection,
 } from '@codemirror/view'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Compartment } from '@codemirror/state'
 import { javascript } from '@codemirror/lang-javascript'
 import { highlightSelectionMatches, searchKeymap, openSearchPanel } from '@codemirror/search'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
@@ -25,44 +25,9 @@ import {
   completionKeymap,
 } from '@codemirror/autocomplete'
 import { tags } from '@lezer/highlight'
-import { $, button, icon } from './ui.js'
+import { $, button, icon, confirmAction } from './ui.js'
 import { Search, RotateCcw, Maximize2, Minimize2 } from 'lucide'
-const commands = {
-  add: 'curve | cursor | trigger · id',
-  remove: 'id',
-  clear: '',
-  setGroup: 'id group',
-  setLabel: 'id text',
-  setPos: 'id x y z',
-  setSize: 'id size',
-  setCurve: 'id curve',
-  setPointAt: 'id index x y z',
-  setSmoothPointAt: 'id index x y z',
-  setPointsEllipse: 'id rx ry',
-  setPointsTxt: 'id scale font text',
-  setEquation: 'id cartesian | polar x, y, z',
-  setEquationParam: 'id name value',
-  setEquationNbPoints: 'id count',
-  setSpeed: 'id [auto] value',
-  setPattern: 'id easing 0 1 -1',
-  setWidth: 'id width',
-  setDepth: 'id depth',
-  setOffset: 'id initial start end',
-  setMessage: 'id interval, url arguments',
-  setTriggerOff: 'id duration',
-  setBoundsSource: 'id xmin xmax ymin ymax',
-  setBoundsTarget: 'id xmin xmax ymin ymax',
-  setColor: 'id r g b a',
-  setColorHue: 'id h s v a',
-  setTexture: 'id texture',
-  setActive: 'id 0 | 1',
-  setMute: 'id 0 | 1',
-  setSolo: 'id 0 | 1',
-  center: 'x y z',
-  rotate: 'yaw pitch roll',
-  zoom: 'percent',
-  speed: 'rate',
-}
+import { commands } from './command-help.js'
 const styles = HighlightStyle.define([
   { tag: tags.comment, color: 'var(--muted)', fontStyle: 'italic' },
   { tag: tags.keyword, color: 'var(--keyword)' },
@@ -103,9 +68,10 @@ export function scriptEditor(getDoc, apply, checkpoint, draft) {
     $('error').textContent = ''
     if (
       saved !== getDoc() &&
-      !confirm(
+      !(await confirmAction(
         'The score has changed since you started editing. Replace those changes with this script?',
-      )
+        'Replace',
+      ))
     )
       return
     running = true
@@ -139,8 +105,8 @@ export function scriptEditor(getDoc, apply, checkpoint, draft) {
   const revert = button(
     $('editorTools'),
     'Revert script',
-    () => {
-      if (confirm('Discard unapplied script changes?')) {
+    async () => {
+      if (await confirmAction('Discard unapplied script changes?', 'Discard')) {
         reset()
         checkpoint()
       }
@@ -158,7 +124,23 @@ export function scriptEditor(getDoc, apply, checkpoint, draft) {
     },
     Maximize2,
   )
+  const wrapping = new Compartment()
+  let wrapped = localStorage.getItem('iannix.wrap') === 'true'
+  const wrapExtension = () => (wrapped ? EditorView.lineWrapping : [])
   const extensions = [
+    wrapping.of(wrapExtension()),
+    EditorView.domEventHandlers({
+      keydown(event, editor) {
+        if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.code !== 'KeyZ')
+          return false
+        if (!event.repeat) {
+          wrapped = !wrapped
+          editor.dispatch({ effects: wrapping.reconfigure(wrapExtension()) })
+          localStorage.setItem('iannix.wrap', String(wrapped))
+        }
+        return true
+      },
+    }),
     lineNumbers(),
     highlightActiveLine(),
     highlightActiveLineGutter(),
@@ -201,6 +183,9 @@ export function scriptEditor(getDoc, apply, checkpoint, draft) {
   ]
   reset(draft)
   return {
+    get currentLine() {
+      return view.state.doc.lineAt(view.state.selection.main.head).text
+    },
     get draft() {
       return dirty() ? { base: saved, text: view.state.doc.toString() } : undefined
     },

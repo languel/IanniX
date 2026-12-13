@@ -7,7 +7,9 @@ Three.js browser edition
 ========================
 The experimental `codex/threejs-port` branch includes a [browser editor](web/README.md) alongside the native app. It uses WebGPU or WebGL 2 and offers local WebRTC video sharing in place of Syphon.
 
-With Node 22.22 or later, run `cd web`, `npm ci`, then `npm run dev -- --host 127.0.0.1`. Open the printed URL and choose **Files → Examples**. See the [web guide](web/README.md) for drawing tools, the Code panel, local connections and known differences from desktop IanniX.
+With Node 22.22 or later, run `cd web`, `npm ci`, then `npm run dev -- --host 127.0.0.1`. Open the printed URL and choose **Files → Examples**. Try **Torus**, set the quantity in the opening dialog and press Space. **Info** exposes object properties and score resources. **Helper** shows commands behind your edits and includes the desktop reference.
+
+See the [web guide](web/README.md) for editing, local storage and device connections. The [developer handoff](web/HANDOFF.md) covers the branch baseline, verification steps and remaining differences.
 
 Getting started on macOS
 ========================

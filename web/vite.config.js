@@ -21,7 +21,17 @@ export default {
       },
     },
   ],
-  server: { fs: { allow: ['.', '../Examples', '../icons', resolve('../Tools/JavaScript Library.js')] } },
+  server: {
+    fs: {
+      allow: [
+        '.',
+        '../Examples',
+        '../icons',
+        resolve('../Tools/JavaScript Library.js'),
+        resolve('../Tools/Templates/_IanniX.txt'),
+      ],
+    },
+  },
   optimizeDeps: {
     include: ['spessasynth_lib'],
     exclude: ['quickjs-emscripten', 'quickjs-emscripten-core', '@jitl/quickjs-wasmfile-release-sync'],

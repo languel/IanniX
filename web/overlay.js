@@ -59,7 +59,12 @@ export function overlay(canvas, render) {
       case 'box':
         ctx.setLineDash([4, 3])
         ctx.rect(x, y, u - x, v - y)
-        ctx.fillStyle = '#9992'
+        const fill = score.colors.get(
+          (render.settings.dark ? 'darktheme' : 'lighttheme') + '_gui_selection',
+        )
+        ctx.fillStyle = fill
+          ? 'rgba(' + fill.slice(0, 3).join(',') + ',' + (fill[3] ?? 255) / 255 + ')'
+          : '#9992'
         ctx.fill()
         break
       default: {

@@ -1,3 +1,4 @@
+import { createHelper } from './helper.js'
 import { ready } from './typeface.js'
 import { change, record } from './changes.js'
 import { format, frameTime } from './timing.js'
@@ -50,7 +51,7 @@ import { prepare } from './engine.js'
 import { AudioPreview } from './audio.js'
 import { videoSharing } from './video.js'
 import { empty, append, compile, serialize } from './document.js'
-import { ask, $, el, button, icon, tabs, report, makeMixer } from './ui.js'
+import { ask, askParameters, confirmAction, $, el, button, icon, tabs, report, makeMixer } from './ui.js'
 const examples = import.meta.glob('../Examples/*.iannix', {
   query: '?raw',
   eager: true,
@@ -82,11 +83,15 @@ const history = [],
 const selection = new Set()
 const allowed = { snapX: false, snapY: false, trigger: true, curve: true, cursor: true }
 let editor
+const helper = createHelper()
+let activeTab
 const show = tabs(
   $('tabs'),
-  ['Files', 'Info', 'Objects', 'Config', 'Code'],
-  [FolderOpen, Info, Shapes, Settings2, CodeXml],
+  ['Files', 'Info', 'Objects', 'Config', 'Code', 'Helper'],
+  [FolderOpen, Info, Shapes, Settings2, CodeXml, CircleHelp],
   (name) => {
+    if (name === 'Helper' && activeTab === 'Code') helper.scriptHint(editor?.currentLine)
+    activeTab = name
     if (name === 'Code') openEditor().catch(report)
   },
 )
@@ -100,8 +105,8 @@ function inspect(tab) {
   aside.hidden = false
   show(tab)
 }
-function rebuild() {
-  render.build(score, selection)
+function rebuild(newView = false) {
+  render.build(score, selection, newView)
 }
 function seek(t) {
   time = Math.max(0, t)
@@ -121,8 +126,16 @@ function play(on) {
   playButton.setAttribute('aria-label', playButton.title)
   if (!on) audio.panic()
 }
-button($('transport'), 'Rewind', () => seek(0), SkipBack)
-const playButton = button($('transport'), 'Play', () => play(!playing), Play)
+function rewind() {
+  seek(0)
+  helper.record(['fastrewind'])
+}
+function togglePlayback() {
+  play(!playing)
+  helper.record([playing ? 'play 1' : 'play 0'])
+}
+button($('transport'), 'Rewind', rewind, SkipBack)
+const playButton = button($('transport'), 'Play', togglePlayback, Play)
 const speaker = button($('transport'), 'Audio preview', toggleAudio, VolumeX)
 function mixerChanged() {
   dirty = true
@@ -171,7 +184,10 @@ $('connect').onclick = async () => {
 }
 $('clock').onchange = (e) => {
   const t = e.target.value.split(':').reduce((a, b) => a * 60 + Number(b), 0)
-  if (Number.isFinite(t)) seek(t)
+  if (Number.isFinite(t)) {
+    seek(t)
+    helper.record(['goto ' + t])
+  }
   e.target.blur()
 }
 $('clock').onkeydown = (e) => {
@@ -292,6 +308,7 @@ const messages = new Messages((url, args, at, names) => {
 let lastLog = 0
 const clock = new Worker(new URL('./clock.js', import.meta.url), { type: 'module' })
 let geometryChanged = false
+$('rate').onchange = () => helper.record(['speed ' + playbackRate()])
 function playbackRate() {
   return Math.min(100, Math.max(0, Number($('rate').value)))
 }
@@ -342,7 +359,16 @@ async function load(next, mode = 'open', id, recovery) {
   $('alert').hidden = true
   try {
     next.seed ??= crypto.getRandomValues(new Uint32Array(1))[0]
-    const result = await compile(next.source, next.values, next.seed)
+    const configure = !recovery && (mode === 'open' || mode === 'script')
+      ? async ({ title, parameters }) => {
+          if (token !== revision) return null
+          const answers = await askParameters(title || next.name, parameters, next.values)
+          if (answers) next.values = answers
+          return answers
+        }
+      : undefined
+    const result = await compile(next.source, next.values, next.seed, configure)
+    if (!result) return false
     candidate = result.worker
     if (token !== revision) {
       candidate.terminate()
@@ -394,7 +420,10 @@ async function load(next, mode = 'open', id, recovery) {
     Object.assign(messages, patterns)
     if (doc?.images !== next.images) render.images(next.images)
     doc = next
-    if (mode === 'open') editor?.reset()
+    if (mode === 'open') {
+      editor?.reset()
+      helper.clear()
+    }
     if (mode === 'open') clean = recovery?.dirty ? null : { ...doc }
     dirty = !clean || ['source', 'mix', 'values', 'images'].some((k) => doc[k] !== clean[k])
     setIds(Array.isArray(id) ? id : [id])
@@ -402,7 +431,7 @@ async function load(next, mode = 'open', id, recovery) {
     $('name').textContent = doc.name + (dirty ? ' *' : '')
     files.highlight()
     refresh(result.parameters)
-    rebuild()
+    rebuild(mode === 'open')
     if (!recovery) {
       if (mode === 'open' || mode === 'script') runActions(score.actions)
       if (mode !== 'script') checkpoint()
@@ -417,7 +446,7 @@ async function load(next, mode = 'open', id, recovery) {
 }
 async function openScore(next) {
   interactions.finish()
-  if ((dirty || editor?.dirty) && !confirm('Discard unsaved score and script changes?')) return
+  if ((dirty || editor?.dirty) && !(await confirmAction('Discard unsaved score and script changes?', 'Discard'))) return
   if ((await load(next)) && narrow.matches) aside.hidden = true
 }
 function edit(commands, id = [...selection]) {
@@ -438,6 +467,7 @@ function edit(commands, id = [...selection]) {
     setIds(Array.isArray(id) ? id : [id])
     refresh(doc.parameters)
     rebuild()
+    helper.record(commands)
     checkpoint()
     return true
   } catch (e) {
@@ -488,7 +518,10 @@ function refresh(parameters) {
   $('scriptName').textContent = doc.name
   editor?.sync()
   inspector({
-    fire: (o) => messages.trigger(o, time),
+    fire: (o) => {
+      messages.trigger(o, time)
+      helper.record(['trig ' + o.id])
+    },
     doc,
     score,
     selection,
@@ -509,7 +542,7 @@ function select(ids) {
   setIds(ids)
   refresh(doc.parameters)
   rebuild()
-  if (selection.size && !narrow.matches && ($('Code').hidden || aside.hidden)) inspect('Info')
+  if (selection.size && !narrow.matches && (($('Code').hidden && $('Helper').hidden) || aside.hidden)) inspect('Info')
 }
 function remove() {
   if (!selection.size) return
@@ -557,7 +590,7 @@ function drawingButton(group, mode, glyph, withCursor = false) {
       if (mode === 'Equation') {
         setTool('Select')
         const id = String(score.next)
-        if (edit(createObject(mode, id, [0, 0], null, [], withCursor), [id])) inspect('Info')
+        if (edit(createObject(mode, id, [0, 0], null, [], withCursor), [id]) && $('Helper').hidden) inspect('Info')
         return
       }
       setTool(mode, withCursor, b)
@@ -691,8 +724,8 @@ async function openEditor(draft) {
   interactions.finish()
   const { scriptEditor } = await import('./editor.js')
   editor ??= scriptEditor(
-    () => serialize(doc),
-    (source) => load({ ...doc, source, values: {}, mix: undefined }, 'script'),
+    () => serialize({ ...doc, values: {} }),
+    (source) => load({ ...doc, source, mix: undefined }, 'script'),
     checkpoint,
     draft,
   )
@@ -710,13 +743,13 @@ button(
   },
   Timer,
 )
-button($('windows'), 'Help', () => $('help').showModal(), CircleHelp)
+button($('windows'), 'IanniX Helper', () => inspect('Helper'), CircleHelp)
 $('aboutButton').onclick = () => $('about').showModal()
 for (const link of $('about').querySelectorAll('a')) {
   link.target = '_blank'
   link.rel = 'noopener'
 }
-for (const id of ['timer', 'help', 'about']) {
+for (const id of ['timer', 'about']) {
   const close = $(id).querySelector('button')
   close.className = 'icon'
   close.title = 'Close ' + id
@@ -788,11 +821,13 @@ window.onkeydown = (e) => {
   if (
     e.defaultPrevented ||
     e.target.closest('#Code') ||
+    (e.target.closest('#Helper') && e.key === ' ') ||
     e.target.matches('input,textarea,select') ||
     document.querySelector('dialog[open]:modal')
   )
     return
   const mod = e.ctrlKey || e.metaKey
+  if (mod && e.key.toLowerCase() === 'c' && !window.getSelection().isCollapsed) return
   if (interactions.drawing) {
     if (['Escape', 'Enter', 'Backspace', 'Delete'].includes(e.key)) {
       e.preventDefault()
@@ -820,8 +855,8 @@ window.onkeydown = (e) => {
         },
       }[e.key.toLowerCase()]
     : {
-        ' ': () => play(!playing),
-        Home: () => seek(0),
+        ' ': togglePlayback,
+        Home: rewind,
         f: () => render.fit(time, selection),
         Escape: () => {
           interactions.cancel()
