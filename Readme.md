@@ -12,12 +12,18 @@ IanniX is a graphical open-source sequencer for digital art inspired by the work
 
 Getting started
 ===============
-1. Download the latest `IanniX-…-macOS-arm64.dmg` from the [releases page](https://github.com/languel/IanniX/releases)
-2. Open the DMG and drag **IanniX** into **Applications**
-3. Launch it and open a score from **FILES → Examples** in the Inspector panel — press play
-4. Toggle light/dark with the ☀ button in the toolbar; `Cmd+,` opens the preferences (Config tab)
+1. On an Apple Silicon Mac running macOS 14.4 or later, [download the latest signed DMG](https://github.com/languel/IanniX/releases/latest).
+2. Open the DMG and drag **IanniX** into **Applications**.
+3. Open **FILES → Examples → Fractals**, accept the default parameters and press Play.
+4. Use the moon or sun in the toolbar to switch themes. Press `Cmd+,` to configure OSC, MIDI or Syphon.
 
-That's it — no extra installs needed. To send/receive OSC, MIDI, or Syphon video, see the **CONFIG** tab in the Inspector.
+## What’s new in 0.9.22
+
+- **Dark mode is the default** on first launch. Upgrades keep your saved theme and interface settings.
+- **Updates** now point to this fork’s GitHub releases. IanniX only offers newer stable Apple Silicon builds. Opening a score directly skips the check, and playback suppresses update prompts.
+- **Qt 6** is bundled with the app. Thanks to [Davide Gagliardi](https://github.com/ddgg-el) for the [Qt 6 port](https://github.com/languel/IanniX/pull/1). The About window credits Liubo Borissov for the Apple Silicon port.
+- **Syphon Out** supports antialiasing. Quitting with active message output no longer crashes, and **Save and refresh score** prompts once for script parameters.
+- **Network control** passes incoming arguments to scripts as text. Turning off **Enable Web** also stops WebSocket control.
 
 > ⚠️ **Platform support:** this fork is developed and tested **only on Apple Silicon Macs** (arm64, recent macOS). The changes are not intentionally platform-specific, but Windows, Linux, and Intel Macs are untested here and may have regressed — use [upstream](https://github.com/buzzinglight/IanniX) for those platforms.
 
@@ -43,7 +49,7 @@ The final Qt 5 build is [0.9.20 for Apple Silicon](https://github.com/languel/Ia
 - The accent color is configurable: INFOS → RESOURCES → COLORS → `gui_accent`
 
 ### UI / theming
-- Coherent dark and light themes for the whole interface (toolbar, inspector, transport, helper, script editor), switched live with the sun toolbar button — the toggle previously only changed the score canvas colors
+- The theme switch updates the canvas, toolbar, inspector, transport, helper and script editor together.
 - Theme engine in `misc/uitheme.cpp`: one parameterized stylesheet + per-theme palette applied app-wide (Fusion base style). Do not add color-bearing stylesheets to `.ui` files — widget-level stylesheets block app-stylesheet updates on theme switches
 - Configurable interface accent color (`gui_accent` in INFOS → RESOURCES → COLORS, default muted steel blue); a RESTORE DEFAULT COLORS button resets the palette
 - Script editor: dark/light syntax color schemes, theme-following help pane, line-number gutter no longer collides with the scrollbar
@@ -74,7 +80,7 @@ macOS (Apple Silicon)
 - Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`) — only needed to rebuild Syphon
 - Syphon.framework is vendored in `frameworks/` (built from https://github.com/Syphon/Syphon-Framework for arm64+x86_64)
 - Build + sign + notarize + DMG: `Tools/build-macos.sh` (requires a Developer ID certificate and a notarytool keychain profile)
-- For 0.9.21, use the official Qt 6.12.1 macOS SDK with Qt 5 Core Compatibility and set `IANNIX_QT_DIR` to its `macos` directory. Homebrew libraries may require a newer macOS than the SDK.
+- For release builds, use the official Qt 6.12.1 macOS SDK with Qt 5 Core Compatibility and set `IANNIX_QT_DIR` to its `macos` directory. Homebrew libraries may require a newer macOS than the SDK.
 - Or manually:
 
         mkdir qt6-build && cd qt6-build

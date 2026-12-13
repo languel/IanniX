@@ -1139,11 +1139,11 @@
     <bool>true</bool>
    </property>
    <property name="checked">
-    <bool>true</bool>
+    <bool>false</bool>
    </property>
    <property name="icon">
     <iconset resource="../icons/IanniX.qrc">
-     <normaloff>:/actions/theme-sun.svg</normaloff>:/actions/theme-sun.svg</iconset>
+     <normaloff>:/actions/theme-moon.svg</normaloff>:/actions/theme-moon.svg</iconset>
    </property>
    <property name="text">
     <string>Light theme</string>
