@@ -339,23 +339,16 @@ dialog {
 dialog::backdrop {
   background: #0004;
 }
-#editor {
-  width: min(850px, 92vw);
-  height: 78vh;
-}
-#code {
-  width: 100%;
-  height: calc(100% - 74px);
-  resize: none;
-  font: 12px/1.6 var(--mono);
-  tab-size: 4;
-  padding: 14px;
-  white-space: pre;
-}
-#timer button {
+#timerValue {
+  display: block;
   font: 6vw var(--mono);
-  height: auto;
-  padding: 20px;
+  padding: 22px 30px;
+  cursor: pointer;
+}
+#timer .icon {
+  position: absolute;
+  right: 2px;
+  top: 2px;
 }
 dl {
   display: grid;
@@ -629,31 +622,76 @@ input[type='range']::-webkit-slider-thumb {
   background: var(--panel);
   z-index: 1;
 }
-#editor {
+#Code {
   --string: #b7c6a5;
   --number: #dcb08e;
   --keyword: #c9aed4;
   --fn: #a2c5db;
 }
-.light #editor {
+.light #Code {
   --string: #456633;
   --number: #925529;
   --keyword: #824995;
   --fn: #225d85;
 }
-#editor.expanded {
-  width: 96vw;
-  height: 94vh;
-  max-width: none;
-  max-height: none;
+aside {
+  container-type: inline-size;
+}
+#tabs button {
+  padding-inline: 3px;
+}
+@container (max-width: 385px) {
+  #tabs svg {
+    display: none;
+  }
+}
+#Code {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+#Code .row {
+  flex: none;
+}
+#scriptName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#Code.draft .row::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
 }
 #editorTools {
   display: flex;
 }
 #code {
-  padding: 0;
-  white-space: normal;
+  flex: 1;
+  min-height: 0;
   user-select: text;
+}
+#Code #error:empty {
+  display: none;
+}
+#Code #error {
+  max-height: 30%;
+  overflow: auto;
+  user-select: text;
+}
+@media (min-width: 701px) {
+  aside:has(#Code.expanded:not([hidden])) {
+    width: 65vw;
+  }
+}
+@media (max-width: 700px) {
+  #editorTools button:last-child {
+    display: none;
+  }
 }
 .cm-editor {
   height: 100%;

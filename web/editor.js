@@ -25,8 +25,8 @@ import {
   completionKeymap,
 } from '@codemirror/autocomplete'
 import { tags } from '@lezer/highlight'
-import { $, button } from './ui.js'
-import { Search, Maximize2 } from 'lucide'
+import { $, button, icon } from './ui.js'
+import { Search, RotateCcw, Maximize2, Minimize2 } from 'lucide'
 const commands = {
   add: 'curve | cursor | trigger · id',
   remove: 'id',
@@ -79,15 +79,37 @@ function complete(ctx) {
   }
 }
 export function scriptEditor(getDoc, apply) {
-  const dialog = $('editor')
-  let view, saved
-  function close() {
-    if (view.state.doc.toString() !== saved && !confirm('Discard unapplied script changes?')) return
-    dialog.close()
+  let view,
+    saved,
+    running = false
+  function dirty() {
+    return view && view.state.doc.toString() !== saved
+  }
+  function status() {
+    const changed = dirty()
+    revert.disabled = !changed || running
+    $('Code').classList.toggle('draft', changed)
+  }
+  function reset() {
+    saved = getDoc()
+    $('error').textContent = ''
+    const state = EditorState.create({ doc: saved, extensions })
+    if (view) view.setState(state)
+    else view = new EditorView({ state, parent: $('code') })
+    status()
   }
   async function run() {
     if ($('run').disabled) return
     $('error').textContent = ''
+    if (
+      saved !== getDoc() &&
+      !confirm(
+        'The score has changed since you started editing. Replace those changes with this script?',
+      )
+    )
+      return
+    running = true
+    status()
     $('run').disabled = true
     const source = view.state.doc.toString()
     try {
@@ -103,23 +125,35 @@ export function scriptEditor(getDoc, apply) {
           view.dispatch({ selection: { anchor: pos.from, head: pos.to }, scrollIntoView: true })
         }
       }
-      view.focus()
+      if (!$('Code').hidden) view.focus()
     } finally {
+      running = false
+      status()
       $('run').disabled = false
     }
   }
   $('run').onclick = run
-  $('close').onclick = close
-  dialog.oncancel = (e) => {
-    e.preventDefault()
-    close()
-  }
-  dialog.onclose = () => {
-    view?.destroy()
-    view = null
-  }
+  $('run').disabled = false
   button($('editorTools'), 'Find', () => openSearchPanel(view), Search)
-  button($('editorTools'), 'Expand editor', () => dialog.classList.toggle('expanded'), Maximize2)
+  const revert = button(
+    $('editorTools'),
+    'Revert script',
+    () => {
+      if (confirm('Discard unapplied script changes?')) reset()
+    },
+    RotateCcw,
+  )
+  const expand = button(
+    $('editorTools'),
+    'Expand editor',
+    () => {
+      const wide = $('Code').classList.toggle('expanded')
+      expand.title = wide ? 'Restore editor width' : 'Expand editor'
+      expand.setAttribute('aria-label', expand.title)
+      icon(expand, wide ? Minimize2 : Maximize2)
+    },
+    Maximize2,
+  )
   const extensions = [
     lineNumbers(),
     highlightActiveLine(),
@@ -154,16 +188,24 @@ export function scriptEditor(getDoc, apply) {
     EditorView.contentAttributes.of({ 'aria-label': 'Score script' }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
+        status()
         $('error').textContent = ''
         $('error').className = ''
       }
     }),
   ]
-  return () => {
-    saved = getDoc()
-    $('error').textContent = ''
-    dialog.showModal()
-    view = new EditorView({ doc: saved, extensions, parent: $('code') })
-    view.focus()
+  reset()
+  return {
+    get dirty() {
+      return dirty()
+    },
+    reset,
+    sync() {
+      if (!running && !dirty() && saved !== getDoc()) reset()
+    },
+    focus() {
+      view.requestMeasure()
+      view.focus()
+    },
   }
 }

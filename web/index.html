@@ -118,6 +118,15 @@
             <pre id="events"></pre>
           </div>
         </section>
+        <section id="Code" hidden>
+          <div class="row">
+            <b id="scriptName"></b><span class="spacer"></span>
+            <div id="editorTools"></div>
+            <button title="Run script (⌘Enter)" id="run" disabled>Run</button>
+          </div>
+          <div id="code"></div>
+          <output id="error"></output>
+        </section>
       </aside>
     </main>
     <footer>
@@ -127,18 +136,9 @@
       <i></i><button id="last" title="Message log">Messages</button> <span class="spacer"></span
       ><span id="fps"></span><span id="backend"></span>
     </footer>
-    <dialog id="editor">
-      <div class="row">
-        <b>Script editor</b><span class="spacer"></span>
-        <div id="editorTools"></div>
-        <button title="Run script (⌘Enter)" id="run">Run</button><button id="close">Close</button>
-      </div>
-      <div id="code"></div>
-      <output id="error"></output>
-    </dialog>
-    <dialog id="timer"><button title="Close timer"></button></dialog>
+    <dialog id="timer"><span id="timerValue"></span><button></button></dialog>
     <dialog id="help">
-      <div class="row"><b>Shortcuts</b><span class="spacer"></span><button>Close</button></div>
+      <div class="row"><b>Shortcuts</b><span class="spacer"></span><button></button></div>
       <dl>
         <dt>Play / pause</dt>
         <dd>Space</dd>

@@ -26,6 +26,7 @@ import {
   Lock,
   Maximize,
   CodeXml,
+  X,
   Timer,
   CircleHelp,
   Sun,
@@ -78,10 +79,14 @@ const history = [],
   logs = []
 const selection = new Set()
 const allowed = { snapX: true, snapY: true, trigger: true, curve: true, cursor: true }
+let editor
 const show = tabs(
   $('tabs'),
-  ['Files', 'Infos', 'Objects', 'Config'],
-  [FolderOpen, Info, Shapes, Settings2],
+  ['Files', 'Infos', 'Objects', 'Config', 'Code'],
+  [FolderOpen, Info, Shapes, Settings2, CodeXml],
+  (name) => {
+    if (name === 'Code') openEditor().catch(report)
+  },
 )
 const configure = tabs($('subtabs'), ['Audio', 'MIDI', 'OSC', 'Ports', 'Video', 'Log'])
 const narrow = matchMedia('(max-width:700px)')
@@ -310,7 +315,7 @@ function tick(now) {
     render.draw(time)
     interactions.draw(score, time)
     if (document.activeElement !== $('clock')) $('clock').value = format(time)
-    if ($('timer').open) $('timer').firstChild.textContent = format(time)
+    if ($('timer').open) $('timerValue').textContent = format(time)
     $('zoom').textContent = Number(score.view.zoom.toFixed(1)) + '%'
   }
   frames++
@@ -382,6 +387,7 @@ async function load(next, mode = 'open', id) {
     Object.assign(messages, patterns)
     if (doc?.images !== next.images) render.images(next.images)
     doc = next
+    if (mode === 'open') editor?.reset()
     if (mode === 'open') clean = { ...doc }
     dirty = !clean || ['source', 'mix', 'values', 'images'].some((k) => doc[k] !== clean[k])
     setIds(Array.isArray(id) ? id : [id])
@@ -394,13 +400,13 @@ async function load(next, mode = 'open', id) {
     return true
   } catch (e) {
     if (candidate !== runtime) candidate?.terminate()
-    if ($('editor').open) $('error').textContent = e.message
+    if (mode === 'script') $('error').textContent = e.message
     else report(e)
     return false
   }
 }
 async function openScore(next) {
-  if (dirty && !confirm('Discard unsaved score changes?')) return
+  if ((dirty || editor?.dirty) && !confirm('Discard unsaved score and script changes?')) return
   if ((await load(next)) && narrow.matches) aside.hidden = true
 }
 function edit(commands, id = [...selection]) {
@@ -453,6 +459,8 @@ for (const [path, source] of Object.entries(examples)) {
 }
 function refresh(parameters) {
   doc.parameters = parameters
+  $('scriptName').textContent = doc.name
+  editor?.sync()
   inspector({
     fire: (o) => messages.trigger(o, time),
     doc,
@@ -475,7 +483,7 @@ function select(ids) {
   setIds(ids)
   refresh(doc.parameters)
   rebuild()
-  if (selection.size && !narrow.matches) inspect('Infos')
+  if (selection.size && !narrow.matches && ($('Code').hidden || aside.hidden)) inspect('Infos')
 }
 function remove() {
   if (!selection.size) return
@@ -600,22 +608,15 @@ async function snapshot() {
   }
 }
 $('snapshot').onclick = snapshot
-let openEditor
-button(
-  $('windows'),
-  'Script editor',
-  async () => {
-    if (!openEditor) {
-      const { scriptEditor } = await import('./editor.js')
-      openEditor = scriptEditor(
-        () => serialize(doc),
-        (source) => load({ ...doc, source, values: {}, mix: undefined }, 'script'),
-      )
-    }
-    openEditor()
-  },
-  CodeXml,
-)
+async function openEditor() {
+  const { scriptEditor } = await import('./editor.js')
+  editor ??= scriptEditor(
+    () => serialize(doc),
+    (source) => load({ ...doc, source, values: {}, mix: undefined }, 'script'),
+  )
+  if (!$('Code').hidden && !aside.hidden) editor.focus()
+}
+button($('windows'), 'Script editor', () => inspect('Code'), CodeXml)
 button(
   $('windows'),
   'Timer',
@@ -625,7 +626,15 @@ button(
   Timer,
 )
 button($('windows'), 'Help', () => $('help').showModal(), CircleHelp)
-for (const id of ['timer', 'help']) $(id).querySelector('button').onclick = () => $(id).close()
+for (const id of ['timer', 'help']) {
+  const close = $(id).querySelector('button')
+  close.className = 'icon'
+  close.title = 'Close ' + id
+  close.setAttribute('aria-label', close.title)
+  icon(close, X)
+  close.onclick = () => $(id).close()
+}
+$('timerValue').onclick = () => $('timer').close()
 const theme = button($('windows'), 'Switch theme', () => applyTheme(!render.settings.dark), Sun)
 function applyTheme(dark) {
   render.settings.dark = dark
@@ -659,7 +668,13 @@ const interactions = interaction(
   allowed,
 )
 window.onkeydown = (e) => {
-  if (e.target.matches('input,textarea,select') || document.querySelector('dialog[open]:modal')) return
+  if (
+    e.defaultPrevented ||
+    e.target.closest('#Code') ||
+    e.target.matches('input,textarea,select') ||
+    document.querySelector('dialog[open]:modal')
+  )
+    return
   const mod = e.ctrlKey || e.metaKey
   const action = mod
     ? {
@@ -696,7 +711,7 @@ window.onkeydown = (e) => {
   }
 }
 window.onbeforeunload = (e) => {
-  if (dirty) {
+  if (dirty || editor?.dirty) {
     e.preventDefault()
     e.returnValue = true
   }

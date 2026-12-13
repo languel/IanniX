@@ -36,12 +36,13 @@ export function field(
   input.onchange = () => onchange(type === 'number' ? Number(input.value) : input.value)
   return input
 }
-export function tabs(parent, names, glyphs = []) {
+export function tabs(parent, names, glyphs = [], onShow) {
   function show(name) {
     names.forEach((id, i) => {
       $(id).hidden = id !== name
       parent.children[i].classList.toggle('on', id === name)
     })
+    onShow?.(name)
   }
   names.forEach((id, i) => button(parent, id, () => show(id), glyphs[i], id))
   show(names[0])
