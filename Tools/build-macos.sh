@@ -2,7 +2,7 @@
 # Build, sign, and notarize IanniX for macOS (Apple Silicon).
 #
 # Prerequisites:
-#   brew install qt@5
+#   brew install qtbase qtdeclarative qt5compat qtsvg
 #   Xcode + Metal toolchain (xcodebuild -downloadComponent MetalToolchain)
 #   frameworks/Syphon.framework (built from https://github.com/Syphon/Syphon-Framework)
 #   A "Developer ID Application" certificate in the keychain
@@ -19,20 +19,32 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 [ -f "$ROOT/Tools/build-macos.local.env" ] && source "$ROOT/Tools/build-macos.local.env"
 
-QT="${IANNIX_QT_DIR:-/opt/homebrew/opt/qt@5}"
+QT="${IANNIX_QT_DIR:-/opt/homebrew/opt/qtbase}"
 IDENTITY="${IANNIX_SIGN_IDENTITY:?set IANNIX_SIGN_IDENTITY (see header comment)}"
 PROFILE="${IANNIX_NOTARY_PROFILE:?set IANNIX_NOTARY_PROFILE (see header comment)}"
 VERSION=$(plutil -extract CFBundleShortVersionString raw "$ROOT/Info.plist")
 
 cd "$ROOT"
-mkdir -p build && cd build
+mkdir -p build
+# Never relink an already deployed bundle or carry over stale resources.
+cd "$(mktemp -d "$ROOT/build/release.XXXXXXXX")"
 
 echo "== Building IanniX $VERSION =="
-"$QT/bin/qmake" ../IanniX.pro CONFIG+=sdk_no_version_check
+"$QT/bin/qmake6" "$ROOT/IanniX.pro" CONFIG+=sdk_no_version_check
 make -j"$(sysctl -n hw.ncpu)"
 
 echo "== Bundling Qt frameworks =="
-"$QT/bin/macdeployqt" IanniX.app
+set -o pipefail
+"$QT/bin/macdeployqt" IanniX.app 2>&1 | tee deploy.log
+if grep -q '^ERROR:' deploy.log; then
+    echo "Qt deployment failed" >&2
+    exit 1
+fi
+
+if [[ -n "$(find IanniX.app -name '*.local.env' -print -quit)" ]]; then
+    echo "Refusing to sign a bundle containing local settings" >&2
+    exit 1
+fi
 
 echo "== Signing =="
 find IanniX.app/Contents/Frameworks -name "*.dylib" -maxdepth 1 \
@@ -43,7 +55,7 @@ done
 find IanniX.app/Contents/PlugIns -name "*.dylib" \
     -exec codesign --force --options runtime --timestamp -s "$IDENTITY" {} \;
 codesign --force --options runtime --timestamp \
-    --entitlements ../entitlements.plist -s "$IDENTITY" IanniX.app
+    --entitlements "$ROOT/entitlements.plist" -s "$IDENTITY" IanniX.app
 codesign --verify --deep --strict IanniX.app
 
 echo "== Notarizing app =="
@@ -65,4 +77,5 @@ xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait
 xcrun stapler staple "$DMG"
 spctl -a -t open --context context:primary-signature -v "$DMG"
 
+mv "$DMG" "$ROOT/build/$DMG"
 echo "== Done: build/$DMG =="

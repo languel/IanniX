@@ -72,7 +72,19 @@ UiRender::UiRender(QWidget *parent, void *share) :
     snapBeforeKeyX = Application::mouseSnapX;
     snapBeforeKeyY = Application::mouseSnapY;
 }
+void UiRender::releaseSyphonFramebuffer() {
+    if (!syphonFbo)
+        return;
+    makeCurrent();
+    delete syphonFbo;
+    syphonFbo = nullptr;
+    doneCurrent();
+}
+
 UiRender::~UiRender() {
+    if (context())
+        disconnect(context(), &QOpenGLContext::aboutToBeDestroyed, this, &UiRender::releaseSyphonFramebuffer);
+    releaseSyphonFramebuffer();
     delete ui;
 }
 void UiRender::changeEvent(QEvent *event) {
@@ -263,6 +275,8 @@ void UiRender::setPerformanceMode(bool _performanceMode) {
 
 // Initialize event
 void UiRender::initializeGL() {
+    connect(context(), &QOpenGLContext::aboutToBeDestroyed, this,
+            &UiRender::releaseSyphonFramebuffer, Qt::UniqueConnection);
     // We need to use QGLFunctions instead of QOpenGLFunctions with USE_GLWIDGET
 #ifdef USE_GLWIDGET
     // Use GL functions directly

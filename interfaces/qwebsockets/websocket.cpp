@@ -835,8 +835,10 @@ void WebSocket::processHandshake(QTcpSocket *pSocket)
 		QMultiMap<QString, QString> headers;
 		while (!headerLine.isEmpty())
 		{
-			QStringList headerField = headerLine.split(QString(": "), Qt::SkipEmptyParts);
-			headers.insert(headerField[0], headerField[1]);
+			const auto colon = headerLine.indexOf(':');
+			if (colon <= 0)
+				{ headers.clear(); break; }
+			headers.insert(headerLine.left(colon), headerLine.mid(colon + 1).trimmed());
 			headerLine = readLine(pSocket);
 		}
 

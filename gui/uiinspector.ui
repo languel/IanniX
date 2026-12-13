@@ -4633,6 +4633,19 @@ SIZE</string>
                <number>5</number>
               </property>
               <item>
+               <widget class="QLabel" name="networkWarning">
+                <property name="text">
+                 <string>Warning — Use only trusted scores and an isolated performance network. Connected devices can control IanniX without a password.</string>
+                </property>
+                <property name="wordWrap">
+                 <bool>true</bool>
+                </property>
+                <property name="margin">
+                 <number>3</number>
+                </property>
+               </widget>
+              </item>
+              <item>
                <widget class="QLabel" name="myIPLabel">
                 <property name="text">
                  <string>My IP:</string>

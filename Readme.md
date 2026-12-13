@@ -5,6 +5,11 @@ This repository is the Apple Silicon fork of [IanniX](https://github.com/buzzing
 
 IanniX is a graphical open-source sequencer for digital art inspired by the work of Iannis Xenakis. It sends Open Sound Control (OSC) events and curves to your real-time environment.
 
+> [!WARNING]
+> **Use IanniX on an isolated performance network with trusted devices.** Network control is enabled by default. Other devices on the network can send commands without a password. Keep IanniX off public or shared Wi-Fi and never expose its ports to the internet. Disable unused interfaces in **CONFIG → NETWORK**.
+>
+> Open only scores you trust. Scores can run JavaScript, read local files and send messages. IanniX is designed for live performance in a controlled setting.
+
 Getting started
 ===============
 1. Download the latest `IanniX-…-macOS-arm64.dmg` from the [releases page](https://github.com/languel/IanniX/releases)
@@ -24,7 +29,7 @@ That's it — no extra installs needed. To send/receive OSC, MIDI, or Syphon vid
 ## Changes in this fork
 
 ### Build / platform
-- Updated for Apple Silicon (arm64): builds with Homebrew Qt 5.15 on current macOS
+- Updated for Apple Silicon (arm64): builds with Homebrew Qt 6.9 or later on current macOS
 - Syphon.framework built from source for arm64 and vendored in `frameworks/`
 - Syphon client ported to the modern `SyphonOpenGLClient` API (enabling Syphon-In crashed with the legacy API)
 - Hardened-runtime codesigning + notarization script: `Tools/build-macos.sh`
@@ -63,24 +68,22 @@ Build IanniX
 
 macOS (Apple Silicon)
 ---------------------
-- `brew install qt@5`
+- `brew install qtbase qtdeclarative qt5compat qtsvg`
 - Xcode with the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`) — only needed to rebuild Syphon
 - Syphon.framework is vendored in `frameworks/` (built from https://github.com/Syphon/Syphon-Framework for arm64+x86_64)
 - Build + sign + notarize + DMG: `Tools/build-macos.sh` (requires a Developer ID certificate and a notarytool keychain profile)
 - Or manually:
 
-        mkdir build && cd build
-        /opt/homebrew/opt/qt@5/bin/qmake ../IanniX.pro CONFIG+=sdk_no_version_check
+        mkdir qt6-build && cd qt6-build
+        /opt/homebrew/opt/qtbase/bin/qmake6 ../IanniX.pro CONFIG+=sdk_no_version_check
         make -j8
-        /opt/homebrew/opt/qt@5/bin/macdeployqt IanniX.app
+        /opt/homebrew/opt/qtbase/bin/macdeployqt IanniX.app
         codesign --force --deep -s - IanniX.app   # ad-hoc; required on Apple Silicon
 
-  Note: after a code change, always delete `build/IanniX.app` before re-running `make` — relinking into an already-deployed bundle mixes two copies of Qt and the app aborts at launch.
+  Use a fresh build directory when switching Qt versions or rebuilding after deployment. Relinking a deployed app can mix Qt libraries. If Homebrew reports a conflict with a linked Qt 5, run `brew unlink qt@5` before installing Qt 6. This keeps Qt 5 installed.
 
 - If you want to build IanniX with Kinect support, you'll need libfreenect (http://openkinect.org/wiki/Getting_Started)
 
 Other platforms
 ---------------
-- Download & install Qt5 for your platform (QtCreator included)
-- Open IanniX.pro and build/run!
-- Linux: install Qt via your package manager (Qt5 development + OpenGL packages) or build it from source
+Install Qt 6.9 or later with Qt Declarative (QML), OpenGL Widgets and Qt 5 Core Compatibility. Open IanniX.pro in Qt Creator. These targets are untested in this fork.

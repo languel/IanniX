@@ -273,6 +273,8 @@ public slots:
 
 public:
     InterfaceSyphon *interfaceSyphon;
+private:
+    void releaseSyphonFramebuffer();
     QOpenGLFramebufferObject *syphonFbo = nullptr;
 public:
     void setPerformanceMode(bool _performanceMode);

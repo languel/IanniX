@@ -36,11 +36,8 @@ int main(int argc, char *argv[]) {
     QTextCodec::setCodecForCStrings(QTextCodec::codecForName("UTF-8"));
 #endif
 
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     IanniXApp iannixApp(argc, argv);
-
-#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
-    qApp->setAttribute(Qt::AA_ShareOpenGLContexts);
-#endif
 
     //QString locale = QLocale::system().name();
     //QTranslator translator;

@@ -306,6 +306,18 @@ void NxDocument::askFileSave() {
     save();
 }
 void NxDocument::askFileReload() {
+    // Save and refresh reads the new file before the watcher fires. Its modal
+    // parameter dialog can then deliver that same change inside a nested event loop.
+    QFile file(getScriptFile().absoluteFilePath());
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text) ||
+        QString::fromUtf8(file.readAll()) == scriptContent)
+        return;
+    file.close();
+    if (variable && variable->isVisible()) {
+        connect(variable, &QDialog::finished, this, &NxDocument::askFileReload,
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        return;
+    }
     open(false);
 }
 void NxDocument::askFileClose() {

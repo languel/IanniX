@@ -110,6 +110,8 @@ QTextStream &HandshakeRequest::readFromStream(QTextStream &textStream)
 	{
 		QString requestLine = textStream.readLine();
 		QStringList tokens = requestLine.split(' ', Qt::SkipEmptyParts);
+		if (tokens.size() != 3)
+			return textStream;
 		QString verb = tokens[0];
 		QString resourceName = tokens[1];
 		QString httpProtocol = tokens[2];
@@ -118,8 +120,10 @@ QTextStream &HandshakeRequest::readFromStream(QTextStream &textStream)
 		m_headers.clear();
 		while (!headerLine.isEmpty())
 		{
-			QStringList headerField = headerLine.split(QString(": "), Qt::SkipEmptyParts);
-			m_headers.insert(headerField[0], headerField[1]);
+			const auto colon = headerLine.indexOf(':');
+			if (colon <= 0)
+				return textStream;
+			m_headers.insert(headerLine.left(colon), headerLine.mid(colon + 1).trimmed());
 			headerLine = textStream.readLine();
 		}
 

@@ -141,12 +141,14 @@ public:
 
     inline QString incomingMessage(const MessageIncomming &source, bool needOutput = false, bool = true) {
         if(scriptOnIncomingMessage.isCallable()) {
-            QString argumentsStr;
-            foreach(const QString &argument, source.arguments)
-                argumentsStr += "\"" + argument + "\",";
-            argumentsStr.chop(1);
-            if(needOutput)  return scriptOnIncomingMessage.call(QJSValueList() << source.protocol << source.host << source.port.toString() << source.destination << scriptEngine.evaluate(QString("[%5]").arg(argumentsStr))).toString();
-            else            scriptOnIncomingMessage.call(QJSValueList() << source.protocol << source.host << source.port.toString() << source.destination << scriptEngine.evaluate(QString("[%5]").arg(argumentsStr)));
+            // Keep incoming strings as data, even when they contain JavaScript syntax.
+            QJSValue arguments = scriptEngine.newArray(source.arguments.size());
+            for (qsizetype i = 0; i < source.arguments.size(); ++i)
+                arguments.setProperty(i, source.arguments.at(i));
+            const auto result = scriptOnIncomingMessage.call({source.protocol, source.host,
+                source.port.toString(), source.destination, arguments});
+            if (needOutput)
+                return result.toString();
         }
         return QString();
     }

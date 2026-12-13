@@ -20,28 +20,24 @@
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 QT_VERSION = $$[QT_VERSION]
-message($$[QT_VERSION])
+!versionAtLeast(QT_VERSION, 6.9.0): error("IanniX requires Qt 6.9 or later")
 QT      += widgets core gui opengl network qml openglwidgets core5compat xml
 
 macx {
+    # Make the SVG plugin dependency visible to macdeployqt with modular Homebrew Qt.
+    QT += svg
     QMAKE_LFLAGS      += -F/Library/Frameworks
     DEFINES += GL_SILENCE_DEPRECATION
-    contains(QT_VERSION, "4.7.4") {
-        message("IanniX for Mac 32bits")
-        DEFINES += IANNIX_32
-        CONFIG  += x86 x86_64
-    }
-    else {
-        DEFINES += IANNIX_64
-        message("IanniX for Mac")
-    }
+    DEFINES += IANNIX_64
 
     BUNDLE_RES3.files  = Examples
     BUNDLE_RES3.path   = Contents/Resources
     QMAKE_BUNDLE_DATA += BUNDLE_RES3
 
-    BUNDLE_RES2.files  = Tools
-    BUNDLE_RES2.path   = Contents/Resources
+    # Only ship runtime assets. Tools also contains local signing settings.
+    BUNDLE_RES2.files = "Tools/HTML Template.html" "Tools/JavaScript Library.js" \
+                        "Tools/Score template.iannix" Tools/Templates Tools/Translation_fr_FR.qm
+    BUNDLE_RES2.path = Contents/Resources/Tools
     QMAKE_BUNDLE_DATA += BUNDLE_RES2
 
     BUNDLE_RES4.files  = Patches

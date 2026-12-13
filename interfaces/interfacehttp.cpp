@@ -56,6 +56,18 @@ InterfaceHttp::InterfaceHttp(QWidget *parent) :
     webSocketsPort.setAction(ui->portWebSockets, "interfaceHttpWebSocketsPort");
     connect(&webSocketsPort, SIGNAL(triggered(qreal)), SLOT(portWebSocketsChanged()));
     webSocketsPort = 1237;
+    connect(&enable, &UiBool::triggered, this, [this](bool enabled) {
+        if (!enabled) {
+            httpServer->close();
+            webSocketServer->close();
+            const auto clients = webSocketClients;
+            for (auto *client : clients)
+                client->close();
+        } else {
+            portChanged();
+            portWebSocketsChanged();
+        }
+    });
 }
 
 InterfaceHttpServer::InterfaceHttpServer(QObject *parent) :
@@ -66,10 +78,14 @@ InterfaceHttpServer::InterfaceHttpServer(QObject *parent) :
 
 
 void InterfaceHttp::portChanged() {
+    if (!enable)
+        return;
     if(httpServer->portChanged(port.val()))  ui->port->setStyleSheet(ihmFeedbackOk);
     else                                     ui->port->setStyleSheet(ihmFeedbackNok);
 }
 void InterfaceHttp::portWebSocketsChanged() {
+    if (!enable)
+        return;
     webSocketServer->close();
     if(webSocketServer->listen(QHostAddress::Any, webSocketsPort.val()))   ui->portWebSockets->setStyleSheet(ihmFeedbackOk);
     else                                                                   ui->portWebSockets->setStyleSheet(ihmFeedbackNok);
@@ -90,6 +106,8 @@ void InterfaceHttp::webSocketsNewConnection() {
     webSocketsUpdateConnectedClients();
 }
 void InterfaceHttp::webSocketsProcessMessage(const QString &message) {
+    if (!enable)
+        return;
     WebSocket *webSocket = qobject_cast<WebSocket *>(sender());
     if(webSocket) {
         QStringList commandItems = message.split(COMMAND_END, Qt::SkipEmptyParts);;
