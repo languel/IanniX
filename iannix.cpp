@@ -257,7 +257,6 @@ void IanniX::readyToStart() {
 
         //Projet par défault
         loadProject(projectToLoad);
-        forceGoto(0);
 
         timerTime = startTimer(50);
         timerPerf = startTimer(500);
@@ -625,6 +624,9 @@ void IanniX::currentDocumentChanged(UiSyncItem *item) {
         delete currentDocument;
     setCurrentDocument(new NxDocument(this, (UiFileItem*)item));
     render->setDocument(getCurrentDocument());
+    // Rewind before the score can open a parameter dialog or run startup commands.
+    forceGoto(0);
+    transport->refreshTime();
     getCurrentDocument()->askFileOpen();
 }
 void IanniX::actionNew() {
