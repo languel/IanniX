@@ -1,7 +1,7 @@
 IanniX for Apple Silicon
 =======================
 
-This repository is the Apple Silicon fork of [IanniX](https://github.com/buzzinglight/IanniX), maintained by [Liubo Borissov](https://github.com/languel). The original project points Apple Silicon users here. Signed and notarized native macOS builds are available on the [releases page](https://github.com/languel/IanniX/releases).
+This repository is the Apple Silicon fork of [IanniX](https://github.com/buzzinglight/IanniX) (the original project points Apple Silicon users here). Signed and notarized native macOS builds are available on the [releases page](https://github.com/languel/IanniX/releases).
 
 IanniX is a graphical open-source sequencer for digital art inspired by the work of Iannis Xenakis. It sends Open Sound Control (OSC) events and curves to your real-time environment.
 
