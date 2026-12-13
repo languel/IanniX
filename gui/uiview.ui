@@ -1143,7 +1143,7 @@
    </property>
    <property name="icon">
     <iconset resource="../icons/IanniX.qrc">
-     <normaloff>:/actions/res_icon_light.png</normaloff>:/actions/res_icon_light.png</iconset>
+     <normaloff>:/actions/theme-sun.svg</normaloff>:/actions/theme-sun.svg</iconset>
    </property>
    <property name="text">
     <string>Light theme</string>
