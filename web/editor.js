@@ -78,7 +78,7 @@ function complete(ctx) {
     options: Object.entries(commands).map(([label, detail]) => ({ label, detail, type: 'function' })),
   }
 }
-export function scriptEditor(getDoc, apply) {
+export function scriptEditor(getDoc, apply, checkpoint, draft) {
   let view,
     saved,
     running = false
@@ -90,10 +90,10 @@ export function scriptEditor(getDoc, apply) {
     revert.disabled = !changed || running
     $('Code').classList.toggle('draft', changed)
   }
-  function reset() {
-    saved = getDoc()
+  function reset(initial) {
+    saved = initial?.base ?? getDoc()
     $('error').textContent = ''
-    const state = EditorState.create({ doc: saved, extensions })
+    const state = EditorState.create({ doc: initial?.text ?? saved, extensions })
     if (view) view.setState(state)
     else view = new EditorView({ state, parent: $('code') })
     status()
@@ -115,6 +115,7 @@ export function scriptEditor(getDoc, apply) {
     try {
       if (await apply(source)) {
         saved = source
+        checkpoint()
         $('error').textContent = 'Applied'
         $('error').className = 'ok'
       } else {
@@ -139,7 +140,10 @@ export function scriptEditor(getDoc, apply) {
     $('editorTools'),
     'Revert script',
     () => {
-      if (confirm('Discard unapplied script changes?')) reset()
+      if (confirm('Discard unapplied script changes?')) {
+        reset()
+        checkpoint()
+      }
     },
     RotateCcw,
   )
@@ -188,14 +192,18 @@ export function scriptEditor(getDoc, apply) {
     EditorView.contentAttributes.of({ 'aria-label': 'Score script' }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
+        checkpoint()
         status()
         $('error').textContent = ''
         $('error').className = ''
       }
     }),
   ]
-  reset()
+  reset(draft)
   return {
+    get draft() {
+      return dirty() ? { base: saved, text: view.state.doc.toString() } : undefined
+    },
     get dirty() {
       return dirty()
     },

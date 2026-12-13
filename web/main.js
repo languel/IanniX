@@ -84,7 +84,7 @@ const allowed = { snapX: false, snapY: false, trigger: true, curve: true, cursor
 let editor
 const show = tabs(
   $('tabs'),
-  ['Files', 'Infos', 'Objects', 'Config', 'Code'],
+  ['Files', 'Info', 'Objects', 'Config', 'Code'],
   [FolderOpen, Info, Shapes, Settings2, CodeXml],
   (name) => {
     if (name === 'Code') openEditor().catch(report)
@@ -128,6 +128,7 @@ function mixerChanged() {
   dirty = true
   $('name').textContent = doc.name + ' *'
   doc.mix = audio.serialize()
+  checkpoint()
 }
 $('bank').onclick = () => $('bankfile').click()
 $('bankfile').onchange = async (e) => {
@@ -239,6 +240,7 @@ function applyIncoming(commands, persist = false) {
         redo.length = 0
         doc = { ...doc, source }
         dirty = true
+        checkpoint()
         $('name').textContent = doc.name + ' *'
       }
     }
@@ -334,7 +336,7 @@ function tick(now) {
 }
 requestAnimationFrame(tick)
 
-async function load(next, mode = 'open', id) {
+async function load(next, mode = 'open', id, recovery) {
   let candidate
   const token = ++revision
   $('alert').hidden = true
@@ -393,7 +395,7 @@ async function load(next, mode = 'open', id) {
     if (doc?.images !== next.images) render.images(next.images)
     doc = next
     if (mode === 'open') editor?.reset()
-    if (mode === 'open') clean = { ...doc }
+    if (mode === 'open') clean = recovery?.dirty ? null : { ...doc }
     dirty = !clean || ['source', 'mix', 'values', 'images'].some((k) => doc[k] !== clean[k])
     setIds(Array.isArray(id) ? id : [id])
     document.title = 'IanniX / ' + doc.name
@@ -401,7 +403,10 @@ async function load(next, mode = 'open', id) {
     files.highlight()
     refresh(result.parameters)
     rebuild()
-    if (mode === 'open' || mode === 'script') runActions(score.actions)
+    if (!recovery) {
+      if (mode === 'open' || mode === 'script') runActions(score.actions)
+      if (mode !== 'script') checkpoint()
+    }
     return true
   } catch (e) {
     if (candidate !== runtime) candidate?.terminate()
@@ -433,6 +438,7 @@ function edit(commands, id = [...selection]) {
     setIds(Array.isArray(id) ? id : [id])
     refresh(doc.parameters)
     rebuild()
+    checkpoint()
     return true
   } catch (e) {
     report(e)
@@ -452,8 +458,22 @@ function saved(key) {
     clean = { ...doc }
   }
   dirty = !clean
+  checkpoint()
   document.title = 'IanniX / ' + doc.name
   $('name').textContent = doc.name + (dirty ? ' *' : '')
+}
+let recoveryPending = false
+let recoveryRevision = 0
+function checkpoint() {
+  const { parameters, ...entry } = doc
+  const version = ++recoveryRevision
+  recoveryPending = true
+  files.checkpoint({ doc: entry, dirty, draft: editor?.draft }).then(
+    () => {
+      if (version === recoveryRevision) recoveryPending = false
+    },
+    (error) => report('Could not save the recovery copy. ' + error.message),
+  )
 }
 const files = library(() => ({ doc, score, render }), openScore, load, edit, saved)
 const folder = el($('tree'), 'details')
@@ -489,7 +509,7 @@ function select(ids) {
   setIds(ids)
   refresh(doc.parameters)
   rebuild()
-  if (selection.size && !narrow.matches && ($('Code').hidden || aside.hidden)) inspect('Infos')
+  if (selection.size && !narrow.matches && ($('Code').hidden || aside.hidden)) inspect('Info')
 }
 function remove() {
   if (!selection.size) return
@@ -537,7 +557,7 @@ function drawingButton(group, mode, glyph, withCursor = false) {
       if (mode === 'Equation') {
         setTool('Select')
         const id = String(score.next)
-        if (edit(createObject(mode, id, [0, 0], null, [], withCursor), [id])) inspect('Infos')
+        if (edit(createObject(mode, id, [0, 0], null, [], withCursor), [id])) inspect('Info')
         return
       }
       setTool(mode, withCursor, b)
@@ -667,12 +687,14 @@ async function snapshot() {
   }
 }
 $('snapshot').onclick = snapshot
-async function openEditor() {
+async function openEditor(draft) {
   interactions.finish()
   const { scriptEditor } = await import('./editor.js')
   editor ??= scriptEditor(
     () => serialize(doc),
     (source) => load({ ...doc, source, values: {}, mix: undefined }, 'script'),
+    checkpoint,
+    draft,
   )
   if (!$('Code').hidden && !aside.hidden) editor.focus()
 }
@@ -681,12 +703,20 @@ button(
   $('windows'),
   'Timer',
   () => {
-    $('timer').show()
+    timerFace.textContent = format(time)
+    timer.show()
+    if (timer.contains(document.activeElement)) document.activeElement.blur()
+    constrainTimer(timer.style.left ? timer.offsetLeft : (innerWidth - timer.offsetWidth) / 2)
   },
   Timer,
 )
 button($('windows'), 'Help', () => $('help').showModal(), CircleHelp)
-for (const id of ['timer', 'help']) {
+$('aboutButton').onclick = () => $('about').showModal()
+for (const link of $('about').querySelectorAll('a')) {
+  link.target = '_blank'
+  link.rel = 'noopener'
+}
+for (const id of ['timer', 'help', 'about']) {
   const close = $(id).querySelector('button')
   close.className = 'icon'
   close.title = 'Close ' + id
@@ -694,7 +724,28 @@ for (const id of ['timer', 'help']) {
   icon(close, X)
   close.onclick = () => $(id).close()
 }
-$('timerValue').onclick = () => $('timer').close()
+const timer = $('timer')
+const timerFace = $('timerValue')
+let timerDrag
+function constrainTimer(x = timer.offsetLeft, y = timer.offsetTop) {
+  timer.style.left = Math.max(0, Math.min(x, innerWidth - timer.offsetWidth)) + 'px'
+  timer.style.top = Math.max(0, Math.min(y, innerHeight - timer.offsetHeight)) + 'px'
+}
+timerFace.onpointerdown = (e) => {
+  if (e.button !== 0 || timerDrag) return
+  e.preventDefault()
+  timerFace.setPointerCapture(e.pointerId)
+  timerDrag = { id: e.pointerId, x: e.clientX - timer.offsetLeft, y: e.clientY - timer.offsetTop }
+}
+timerFace.onpointermove = (e) => {
+  if (timerDrag?.id === e.pointerId) constrainTimer(e.clientX - timerDrag.x, e.clientY - timerDrag.y)
+}
+timerFace.onlostpointercapture = () => {
+  timerDrag = null
+}
+window.addEventListener('resize', () => {
+  if (timer.open) constrainTimer()
+})
 el($('windows'), 'i')
 const theme = button($('windows'), 'Switch theme', () => applyTheme(!render.settings.dark), Sun)
 function applyTheme(dark) {
@@ -705,10 +756,12 @@ function applyTheme(dark) {
   if (score) rebuild()
 }
 applyTheme(localStorage.getItem('iannix.theme') !== 'light')
-button($('windows'), 'Inspector', () => (aside.hidden = !aside.hidden), PanelRight)
+function toggleInspector() {
+  aside.hidden = !aside.hidden
+}
+button($('windows'), 'Inspector', toggleInspector, PanelRight)
 function reset() {
-  score.view.rotate = [0, 0, 0]
-  score.view.center = [0, 0, 0]
+  render.topView()
   score.view.zoom = 100
 }
 $('zoom').onclick = reset
@@ -784,13 +837,24 @@ window.onkeydown = (e) => {
   }
 }
 window.onbeforeunload = (e) => {
-  if (dirty || editor?.dirty || interactions.drawing) {
+  if (recoveryPending || interactions.drawing) {
     e.preventDefault()
     e.returnValue = true
   }
 }
+resizePanel(Number(localStorage.getItem('iannix.width')))
 await ready
-await load({ name: 'New score', source: empty, values: {} })
+const recovery = await files.recover().catch((error) => {
+  report(error)
+  return null
+})
+if (recovery?.doc && await load(recovery.doc, 'open', undefined, recovery)) {
+  if (recovery.draft) await openEditor(recovery.draft)
+} else {
+  // Leave a failed recovery intact until the user opens or edits another score.
+  await load({ name: 'New score', source: empty, values: {} }, 'open', undefined, {})
+  if (recovery) report('Could not restore the last score. Open a saved copy from Files.')
+}
 
 const divider = $('divider')
 function resizePanel(width) {
@@ -798,10 +862,10 @@ function resizePanel(width) {
   else aside.style.removeProperty('--width')
   localStorage.setItem('iannix.width', width || '')
 }
-resizePanel(Number(localStorage.getItem('iannix.width')))
 divider.onpointerdown = (e) => divider.setPointerCapture(e.pointerId)
 divider.onpointermove = (e) => {
   if (divider.hasPointerCapture(e.pointerId))
     resizePanel(Math.max(300, Math.min(innerWidth * 0.65, innerWidth - e.clientX)))
 }
-divider.ondblclick = () => resizePanel(0)
+divider.ondblclick = toggleInspector
+$('inspectorEdge').ondblclick = toggleInspector

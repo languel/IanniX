@@ -169,7 +169,13 @@ export function interaction(canvas, render, read, select, edit, selection, allow
       render.updateGeometry()
     }
   }
-  canvas.ondblclick = () => finish()
+  canvas.ondblclick = (e) => {
+    if (e.altKey && !e.ctrlKey) {
+      if (read().score) render.topView()
+      return
+    }
+    finish()
+  }
   canvas.onpointercancel = cancel
   canvas.onpointerleave = () => {
     $('point').textContent = ''

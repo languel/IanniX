@@ -8,7 +8,6 @@
   </head>
   <body>
     <header>
-      <strong>IanniX</strong><i></i>
       <div id="tools" role="group" aria-label="Drawing tools"></div>
       <i></i>
       <div id="readers" role="group" aria-label="Cursors"></div>
@@ -33,7 +32,7 @@
         <div id="alert" hidden role="alert"></div>
       </section>
       <aside>
-        <div id="divider" title="Resize inspector · Double-click to reset"></div>
+        <div id="divider" title="Resize inspector · Double-click to hide inspector"></div>
         <nav id="tabs"></nav>
         <section id="Files">
           <div class="row">
@@ -57,7 +56,7 @@
           </div>
           <div id="tree"></div>
         </section>
-        <section id="Infos" hidden></section>
+        <section id="Info" hidden></section>
         <section id="Objects" hidden></section>
         <section id="Config" hidden>
           <nav id="subtabs"></nav>
@@ -136,6 +135,7 @@
           <output id="error"></output>
         </section>
       </aside>
+      <div id="inspectorEdge" title="Double-click to show inspector"></div>
     </main>
     <footer>
       <div id="transport"></div>
@@ -143,7 +143,19 @@
       <label>Rate <input id="rate" type="number" min="0" max="100" step="0.05" value="1.000" /></label>
       <i></i><button id="last" title="Message log">Messages</button> <span class="spacer"></span
       ><span id="fps"></span><span id="backend"></span>
+      <button id="aboutButton" title="About IanniX" aria-label="About IanniX" aria-haspopup="dialog"></button>
     </footer>
+    <dialog id="about" aria-labelledby="aboutTitle">
+      <button></button>
+      <h2 id="aboutTitle">Web port of IanniX</h2>
+      <p><a href="https://github.com/buzzinglight/IanniX">Original IanniX</a> © IanniX Association<br />
+        Project lead · Thierry Coduys<br />
+        Development · Guillaume Jacquemin</p>
+      <p><a href="https://github.com/languel/IanniX/tree/codex/threejs-port/web">JavaScript source on GitHub</a> ·
+        <a href="https://github.com/languel/IanniX/blob/codex/threejs-port/COPYING.txt">GNU GPL v3 or later</a></p>
+      <p>Logo adapted from the <a href="https://github.com/languel/IanniX/blob/codex/threejs-port/Examples/IanniX%20logo.iannix">IanniX logo score</a> by Guillaume Jacquemin<br />
+        © IanniX Association · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+    </dialog>
     <dialog id="timer"><span id="timerValue"></span><button></button></dialog>
     <dialog id="help">
       <div class="row"><b>Shortcuts</b><span class="spacer"></span><button></button></div>
@@ -155,7 +167,9 @@
         <dt>Pan</dt>
         <dd>Drag background</dd>
         <dt>Rotate</dt>
-        <dd>Right drag</dd>
+        <dd>Right drag or Option/Alt-drag</dd>
+        <dt>Top view</dt>
+        <dd>Option/Alt-double-click</dd>
         <dt>Zoom</dt>
         <dd>Scroll</dd>
         <dt>Frame score or selection</dt>

@@ -50,18 +50,20 @@ export async function createRenderer(canvas) {
   }
   const markers = new Map(),
     heads = new Map()
+  let referenceWidth, originX
   function resize() {
     w = canvas.clientWidth
     h = canvas.clientHeight
     if (!w || !h) return
     renderer.setSize(w, h, false)
-    if (score) transform()
+    referenceWidth ||= w
+    originX ??= w / 2
   }
   function transform() {
     const { zoom, center, rotate } = score.view
-    unit = (w * 10) / (1.3 * Math.max(1, zoom))
-    camera.left = -w / (2 * unit)
-    camera.right = -camera.left
+    unit = (referenceWidth * 10) / (1.3 * Math.max(1, zoom))
+    camera.left = -originX / unit
+    camera.right = (w - originX) / unit
     camera.top = h / (2 * unit)
     camera.bottom = -camera.top
     camera.updateProjectionMatrix()
@@ -83,6 +85,11 @@ export async function createRenderer(canvas) {
     return assets.get(name) ?? images['../Examples/' + name]
   }
   function build(data, id) {
+    // A new view starts at the native score scale. Resizing only changes the visible extent.
+    if (data.view !== score?.view) {
+      referenceWidth = canvas.clientWidth || w
+      originX = referenceWidth / 2
+    }
     score = data
     selected = id
     transform()
@@ -217,6 +224,8 @@ export async function createRenderer(canvas) {
     for (const [t, marker] of markers) marker.position.copy(vec(t.pos))
   }
   function draw(time) {
+    // setSize clears the drawing buffer. Resize before drawing, never after it in ResizeObserver.
+    if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize()
     if (!score || !w || !h) return
     transform()
     for (const [t, marker] of markers) {
@@ -288,7 +297,7 @@ export async function createRenderer(canvas) {
   function mouse(x, y) {
     const box = canvas.getBoundingClientRect()
     return root.worldToLocal(
-      new T.Vector3((x - box.left - w / 2) / unit, (box.top + h / 2 - y) / unit, 0),
+      new T.Vector3((x - box.left - originX) / unit, (box.top + h / 2 - y) / unit, 0),
     )
   }
   function pick(p, time, allowed) {
@@ -321,11 +330,15 @@ export async function createRenderer(canvas) {
     for (const t of score.triggers) check(t, Math.hypot(p.x - t.pos[0], p.y - t.pos[1]))
     return found
   }
-  new ResizeObserver(resize).observe(canvas)
   resize()
   return {
     build,
     updateGeometry,
+    topView() {
+      originX = w / 2
+      score.view.rotate = [0, 0, 0]
+      score.view.center = [0, 0, 0]
+    },
     fit(time, selection) {
       const bounds = new T.Box3()
       for (const o of score.objects.values()) {
@@ -335,10 +348,11 @@ export async function createRenderer(canvas) {
         for (const p of points) bounds.expandByPoint(p.clone().applyMatrix4(matrix))
       }
       if (bounds.isEmpty()) return
+      originX = w / 2
       score.view.center = root.worldToLocal(bounds.getCenter(new T.Vector3())).toArray()
       const extent = bounds.getSize(new T.Vector3())
       const span = Math.max(extent.x, (extent.y * w) / h)
-      if (span > 0) score.view.zoom = Math.min(2500, Math.max(2, (span * 10) / (1.3 * 0.84)))
+      if (span > 0) score.view.zoom = Math.min(2500, Math.max(2, (span * referenceWidth * 10) / (w * 1.3 * 0.84)))
       transform()
     },
     snapshot(time, scale) {
@@ -386,7 +400,7 @@ export async function createRenderer(canvas) {
     },
     screen(p, o) {
       const q = p.clone().applyMatrix4((o ? layer(o) : root).matrixWorld)
-      return [w / 2 + q.x * unit, h / 2 - q.y * unit]
+      return [originX + q.x * unit, h / 2 - q.y * unit]
     },
     draw,
     mouse,

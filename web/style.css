@@ -8,6 +8,7 @@
   --hover: #ffffff0e;
   --active: #ffffff1d;
   --accent: #c9c7c2;
+  --selected-ink: white;
   --inverse: #1b1b1b;
   --mono: 'SF Mono', Menlo, monospace;
 }
@@ -21,6 +22,7 @@
   --hover: #0000000d;
   --active: #00000019;
   --accent: #4f5660;
+  --selected-ink: #1b1b1b;
   --inverse: white;
 }
 * {
@@ -119,11 +121,6 @@ footer {
 header {
   border-bottom: 1px solid var(--line);
 }
-strong {
-  font-size: 15px;
-  letter-spacing: -0.6px;
-  margin: 0 4px;
-}
 i {
   width: 1px;
   height: 19px;
@@ -142,12 +139,12 @@ i {
 }
 #plainCurves button.icon.on,
 #tools button.icon.on,
-#transport button.on {
-  color: var(--inverse);
-  background: var(--accent);
+#transport button.on,
+header .icon[aria-pressed='true'],
+header .icon[aria-pressed='true']:hover {
+  color: var(--selected-ink);
+  background: var(--active);
 }
-/* The solid selection belongs to the drawing tool. Independent switches
-   use a low-contrast surface so their states can be read together. */
 header {
   gap: 7px;
 }
@@ -158,13 +155,6 @@ header .icon {
   color: var(--ink);
 }
 header .icon:hover {
-  background: var(--active);
-}
-header .icon[aria-pressed='true'] {
-  background: var(--hover);
-  box-shadow: inset 0 -2px var(--muted);
-}
-header .icon[aria-pressed='true']:hover {
   background: var(--active);
 }
 header .icon[aria-pressed='false'] {
@@ -180,8 +170,7 @@ header svg {
 }
 #plainCurves svg,
 #tools svg,
-#readers svg,
-#filters svg {
+#readers svg {
   width: 20px;
   height: 20px;
 }
@@ -203,6 +192,7 @@ header svg {
 .light .target {
   color: #1676a6;
 }
+header [aria-pressed='true'] :is(.reader, .target),
 #tools .on :is(.target, .reader),
 [aria-pressed='false'] :is(.reader, .target) {
   color: inherit;
@@ -266,9 +256,6 @@ header svg {
   }
   #tools button:first-child {
     margin: 0;
-  }
-  header strong {
-    display: none;
   }
   #tools {
     grid-column: 1/7;
@@ -373,11 +360,9 @@ nav button {
   background: none;
   color: var(--muted);
   font-weight: 500;
-  border-bottom: 2px solid transparent;
 }
 nav button.on {
-  background: transparent;
-  border-color: var(--accent);
+  background: var(--active);
 }
 nav svg {
   width: 14px;
@@ -494,12 +479,60 @@ dialog {
 dialog::backdrop {
   background: #0004;
 }
+#aboutButton {
+  flex: none;
+  background: transparent;
+  height: 40px;
+  padding: 0 4px;
+}
+#aboutButton::before {
+  content: '';
+  width: 50px;
+  height: 33px;
+  background: currentColor;
+  mask: url('./iannix.svg') center / contain no-repeat;
+}
+#about {
+  padding: 24px;
+  max-width: min(430px, 92vw);
+  line-height: 1.55;
+}
+#about h2 {
+  font-size: 17px;
+  margin: 0 16px 0 0;
+}
+#about p {
+  color: var(--muted);
+  margin: 14px 0 0;
+}
+#about a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+@media (max-width: 420px) {
+  #aboutButton::before {
+    width: 36px;
+  }
+}
+#timer {
+  outline: none;
+  position: fixed;
+  z-index: 10;
+  inset: 0 auto auto 0;
+  margin: 0;
+}
 #timerValue {
   display: block;
   font: 6vw var(--mono);
   padding: 22px 30px;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
+#timerValue:active {
+  cursor: grabbing;
+}
+#about .icon,
 #timer .icon {
   position: absolute;
   right: 2px;
@@ -629,15 +662,15 @@ input[type='range']::-webkit-slider-thumb {
   inset: 0;
   pointer-events: none;
 }
-#Infos details {
+#Info details {
   border-bottom: 1px solid var(--line);
   padding: 3px 0 6px;
 }
-#Infos summary {
+#Info summary {
   padding: 0 12px;
   font-weight: 600;
 }
-#Infos details .row {
+#Info details .row {
   border: 0;
   padding: 2px 12px;
   min-height: 30px;
@@ -646,33 +679,33 @@ input[type='range']::-webkit-slider-thumb {
   white-space: pre-line;
   font-size: 11px;
 }
-#Infos details .row :is(input:not([type='checkbox']), select) {
+#Info details .row :is(input:not([type='checkbox']), select) {
   flex: 0 1 65%;
   color: var(--ink);
   font-size: 12px;
 }
-#Infos details .row label {
+#Info details .row label {
   min-width: 0;
   flex: 1;
 }
-#Infos details .row label input {
+#Info details .row label input {
   flex: 1 !important;
   width: 0;
 }
-#Infos details .row input[type='color'] {
+#Info details .row input[type='color'] {
   height: 21px;
   padding: 2px;
 }
-#Infos details button:not(.icon) {
+#Info details button:not(.icon) {
   flex: 1;
   color: var(--ink);
 }
-#Infos details button.on,
+#Info details button.on,
 #list button.mini.on {
   background: var(--accent);
   color: var(--inverse);
 }
-#Infos textarea {
+#Info textarea {
   display: block;
   width: calc(100% - 24px);
   margin: 5px 12px;
@@ -681,21 +714,21 @@ input[type='range']::-webkit-slider-thumb {
   min-height: 86px;
   user-select: text;
 }
-#Infos .points {
+#Info .points {
   max-height: 240px;
   overflow: auto;
   scrollbar-width: thin;
 }
-#Infos .point,
+#Info .point,
 .object {
   display: flex;
   align-items: center;
 }
-#Infos .point .row {
+#Info .point .row {
   min-width: 0;
   padding-right: 0;
 }
-#Infos .point .icon {
+#Info .point .icon {
   margin-right: 6px;
 }
 #Objects > .row {
@@ -891,21 +924,36 @@ aside {
   padding: 4px;
 }
 @media (min-width: 701px) {
+  main {
+    position: relative;
+  }
   aside {
     position: relative;
     width: min(var(--width, clamp(305px, 25vw, 390px)), 65vw);
   }
-  #divider {
+  #divider,
+  aside[hidden] + #inspectorEdge {
     position: absolute;
-    left: -4px;
-    width: 8px;
+    top: 0;
     height: 100%;
     cursor: col-resize;
     z-index: 2;
     touch-action: none;
   }
-  #divider:hover {
-    border-left: 2px solid var(--accent);
+  #divider {
+    left: -4px;
+    width: 8px;
+  }
+  aside[hidden] + #inspectorEdge {
+    right: 0;
+    width: 10px;
+  }
+  #divider:hover,
+  #divider:active {
+    background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat;
+  }
+  aside[hidden] + #inspectorEdge:hover {
+    box-shadow: inset -2px 0 var(--accent);
   }
 }
 .ask form {

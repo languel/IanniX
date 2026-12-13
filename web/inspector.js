@@ -285,7 +285,7 @@ export function inspector({
   mirrorToggle,
   render,
 }) {
-  const info = $('Infos')
+  const info = $('Info')
   const oldY = info.scrollTop
   info.replaceChildren()
   const objects = [...selection].map((id) => score.objects.get(id)).filter(Boolean)

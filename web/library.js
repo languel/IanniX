@@ -52,8 +52,10 @@ export function library(get, open, load, edit, saved) {
     for (const b of $('tree').querySelectorAll('button'))
       b.classList.toggle('on', doc?.key ? b.dataset.key === doc.key : b.textContent === doc?.name)
   }
+  // User scores always have string keys. Reserve a numeric key for crash/reload recovery.
+  const recoveryKey = 0
   async function list() {
-    const keys = await query('getAllKeys')
+    const keys = await query('getAllKeys', IDBKeyRange.lowerBound(''))
     local.replaceChildren()
     el(local, 'summary', 'On this device')
     const folders = new Map([['', local]])
@@ -228,5 +230,9 @@ export function library(get, open, load, edit, saved) {
   button(bar, 'Save as a copy', () => save(true), FilePlus2)
   button(bar, 'Download .iannix', download, Download)
   safe(list)()
-  return { save, download, highlight }
+  return {
+    save, download, highlight,
+    recover: () => query('get', recoveryKey),
+    checkpoint: (entry) => query('put', entry, recoveryKey),
+  }
 }

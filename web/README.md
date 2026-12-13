@@ -22,12 +22,19 @@ Open **Files → Examples → Fractals** and press Space. The blue trigger rings
 
 ## Workflows
 
+- Reloading restores the last score paused, including unsaved edits and a separate unapplied Code draft. The browser keeps one recovery copy per origin, shared across tabs. Save named scores to keep multiple versions.
 - Files opens original scores from the repository's Examples folder. Open a score or a folder, or drop files onto the window. Cmd+S saves to this browser and origin, including local image assets. Cmd+Shift+S saves a copy. Use / in a name for nested folders. Download exports a .iannix file with GUI commands and mixer settings. Keep referenced image files alongside it. Keep original scores backed up during testing.
 - Space starts and pauses. Home rewinds. Edit the clock to seek. Use the speaker for local General MIDI and Config → Audio for the mixer. MIDI devices are opt-in.
 
+### Workspace
+
+- Drag the inspector divider to change its width without moving the grid or zooming the score. Double-click the divider to hide the inspector. Hover at the right edge and double-click to restore the same width.
+- Open Timer and drag its digits to move it over the score or inspector. Click × to close it. Space still controls playback.
+- Click the curve logo at the bottom right for About, project links and licenses. The SVG uses the 16 paths from Guillaume Jacquemin’s [IanniX logo score](../Examples/IanniX%20logo.iannix), © IanniX Association, adapted under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
 ### Draw and edit
 
-Draw in the flat view. Press Cmd+0 to reset a rotated view. **Orange reader marks** indicate tools that attach a cursor. **Green tools** create standalone curves. To attach a reader later, select a curve and click the cursor with a plus sign.
+Draw in the flat view. Option/Alt-double-click the canvas to recenter the top view at the current zoom. Cmd+0 also resets zoom. **Orange reader marks** indicate tools that attach a cursor. **Green tools** create standalone curves. To attach a reader later, select a curve and click the cursor with a plus sign.
 
 | Action | Control |
 | --- | --- |
@@ -36,12 +43,12 @@ Draw in the flat view. Press Cmd+0 to reset a rotated view. **Orange reader mark
 | Finish an open curve | Double-click, press Enter or Esc, click the active tool again, or use the checkmark |
 | Close a loop | Click the first point |
 | Correct a draft | Backspace removes the last point. The X discards the entire draft |
-| Add a mathematical curve | Equation inserts a damped wave at the origin and opens its parameters in Infos |
+| Add a mathematical curve | Equation inserts a damped wave at the origin and opens its parameters in Info |
 | Change selection | Shift-click to extend, Shift-drag to select a region, or choose a group in Objects |
-| Edit geometry | Drag a point or use Infos. Cmd+D duplicates the selection |
+| Edit geometry | Drag a point or use Info. Cmd+D duplicates the selection |
 | Navigate | Drag the background to pan, right-drag to rotate, scroll to zoom, or press F to frame the selection or score |
 
-The dashed toolbar controls isolate playback and filter which object types the canvas and Cmd+A can select. These filters also appear in Objects. Snap X, Snap Y and object labels can be changed from the toolbar or Infos. Files imports SVG paths as editable curves and images as textures.
+The framed toolbar controls isolate playback and filter which object types the canvas and Cmd+A can select. These filters also appear in Objects. Snap X, Snap Y and object labels can be changed from the toolbar or Info. Files imports SVG paths as editable curves and images as textures.
 
 ### Edit scripts
 
@@ -80,7 +87,7 @@ The browser smoke test opened each of the 21 bundled examples at zero and starte
 | --- | --- | --- |
 | Score editor | Flat drawing, point edits, group selection, property inspector, copy, duplicate, undo and redo | Advanced Bézier handle editing, native resampling, arrangement commands and selection inside transformed groups |
 | Playback | Independent worker ticks, seek, speed, patterns, easing, cursor planes, trigger gates and curve contacts | Browser scheduling can be throttled. Exact native collision, timing, easing and elasticity behavior needs comparison |
-| Scripts | Isolated QuickJS score functions, parameters, messages, live editor and error locations | Partial command and expression coverage. No unrestricted filesystem, window or system pointer control. Unsupported targets and commands can appear in Infos → Score |
+| Scripts | Isolated QuickJS score functions, parameters, messages, live editor and error locations | Partial command and expression coverage. No unrestricted filesystem, window or system pointer control. Unsupported targets and commands can appear in Info → Score |
 | Storage | Local library, score download, SVG paths and local images | Browser storage is scoped to scheme, hostname and port. Export before clearing site data. No in-place filesystem writeback. Text outlines depend on browser fonts |
 | Audio and devices | Local GM audio, SoundFont picker, MIDI and serial selection | Physical MIDI and serial devices untested. No native tablet, Kinect, Art-Net or virtual MIDI driver integration |
 | Communication | Local OSC, UDP, TCP, HTTP and WebSocket. Direct object commands can update a saved score | No LAN discovery or remote hosts. HTTP supports text queries, with a subset of property getters. No HTTP image server. Script callback changes are transient |
