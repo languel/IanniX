@@ -1,0 +1,25 @@
+{
+  "name": "iannix-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "generaluser": "^1.47.1",
+    "jsep": "^1.6.0",
+    "lucide": "^1.91.0",
+    "osc-min": "^2.1.2",
+    "quickjs-emscripten": "^0.32.0",
+    "spessasynth_lib": "^4.4.13",
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2",
+    "vite": "^8.4.2"
+  }
+}

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IanniX</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>IanniX</strong><i></i>
+      <div id="tools"></div>
+      <i></i>
+      <div id="view"></div>
+      <span class="spacer"></span>
+      <div id="windows"></div>
+    </header>
+    <main>
+      <section id="stage">
+        <canvas id="score" tabindex="0" aria-label="Score"></canvas>
+        <div id="hud">
+          <span id="name">New score</span><span id="point"></span
+          ><button id="zoom" title="Reset view (⌘0)">100%</button>
+        </div>
+        <div id="alert" hidden role="alert"></div>
+      </section>
+      <aside>
+        <nav id="tabs"></nav>
+        <section id="Files">
+          <div class="row">
+            <b>Scores</b><span class="spacer"></span>
+            <div id="filetools"></div>
+            <input id="file" type="file" accept=".iannix,.nxscore,.js" hidden />
+          </div>
+          <div id="tree"></div>
+        </section>
+        <section id="Infos" hidden></section>
+        <section id="Objects" hidden></section>
+        <section id="Config" hidden>
+          <nav id="subtabs"></nav>
+          <div id="Audio">
+            <div class="row">
+              <button id="internal">Preview</button>Master<input
+                type="range"
+                id="master"
+                value="60"
+              /><button id="panic">Panic</button>
+            </div>
+            <div class="row">
+              <span id="bankname">GeneralUser GS</span><span class="spacer"></span
+              ><button id="bank">Load SoundFont</button
+              ><input id="bankfile" type="file" accept=".sf2,.sf3,.dls" hidden />
+            </div>
+            <div id="mixer"></div>
+            <div class="row">
+              <label>Reverb<input type="range" max="127" value="40" id="reverb" /></label
+              ><label>Chorus<input type="range" max="127" value="0" id="chorus" /></label>
+            </div>
+          </div>
+          <div id="OSC" hidden></div>
+          <div id="MIDI" hidden>
+            <div class="row"><button id="connect">Connect MIDI</button></div>
+            <div class="row">
+              Input<select aria-label="MIDI input" id="midiIn">
+                <option>Off</option>
+              </select>
+            </div>
+            <div class="row">
+              Output<select aria-label="MIDI output" id="output">
+                <option>Off</option>
+              </select>
+            </div>
+          </div>
+          <div id="Video" hidden>
+            <div class="row">
+              <b>Video out</b><span class="spacer"></span><button id="share">Open output</button>
+            </div>
+            <div class="row">
+              <button id="publish">Share via WebRTC</button><span class="spacer"></span
+              ><span id="viewers"></span>
+            </div>
+            <div class="row" id="link" hidden>
+              <input id="url" readonly aria-label="Local video URL" /><button id="copy">Copy</button
+              ><a id="watch" target="_blank" rel="noopener">View</a>
+            </div>
+            <div class="row">
+              <b>Video in</b><span class="spacer"></span><button id="input">Choose source</button>
+            </div>
+            <div class="row" id="receive">
+              <input
+                type="url"
+                id="incoming"
+                placeholder="Local video URL"
+                aria-label="Receive from local video URL"
+              /><button id="join">Receive</button>
+            </div>
+            <video muted playsinline id="source" hidden></video>
+          </div>
+          <div id="Log" hidden>
+            <div class="row">Messages<span class="spacer"></span><button id="clear">Clear</button></div>
+            <pre id="events"></pre>
+          </div>
+        </section>
+      </aside>
+    </main>
+    <footer>
+      <div id="transport"></div>
+      <i></i><input id="clock" aria-label="Playback time" value="00:00:00.000" /><i></i>
+      <label>Rate <input id="rate" type="number" min="0" max="100" step="0.05" value="1.000" /></label>
+      <i></i><button id="last" title="Message log">Messages</button> <span class="spacer"></span
+      ><span id="fps"></span><span id="backend"></span>
+    </footer>
+    <dialog id="editor">
+      <div class="row">
+        <b>Script editor</b><span class="spacer"></span><button id="run">Run</button
+        ><button id="close">Close</button>
+      </div>
+      <textarea id="code" spellcheck="false"></textarea><output id="error"></output>
+    </dialog>
+    <dialog id="timer"><button title="Close timer"></button></dialog>
+    <dialog id="help">
+      <div class="row"><b>Shortcuts</b><span class="spacer"></span><button>Close</button></div>
+      <dl>
+        <dt>Play / pause</dt>
+        <dd>Space</dd>
+        <dt>Rewind</dt>
+        <dd>Home</dd>
+        <dt>Pan</dt>
+        <dd>Drag background</dd>
+        <dt>Rotate</dt>
+        <dd>Right drag</dd>
+        <dt>Zoom</dt>
+        <dd>Scroll</dd>
+        <dt>Reset view</dt>
+        <dd>⌘0</dd>
+        <dt>Add cursor</dt>
+        <dd>⌘⇧C</dd>
+        <dt>Delete selection</dt>
+        <dd>Backspace</dd>
+        <dt>Undo / redo</dt>
+        <dd>⌘Z / ⌘⇧Z</dd>
+        <dt>Open / save</dt>
+        <dd>⌘O / ⌘S</dd>
+        <dt>Config</dt>
+        <dd>⌘,</dd>
+        <dt>Cancel tool</dt>
+        <dd>Esc</dd>
+      </dl>
+    </dialog>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,130 @@
+import { schedule, phase } from './motion.js'
+export { crossings } from './motion.js'
+import { Vector3, CatmullRomCurve3, CubicBezierCurve3 } from 'three/webgpu'
+export const vec = ([x = 0, y = 0, z = 0]) => new Vector3(x, y, z)
+function path(o) {
+  const origin = vec(o.pos)
+  if (o.ellipse) {
+    const [x, y = x] = o.ellipse
+    return Array.from({ length: 257 }, (_, i) =>
+      new Vector3(x * Math.cos((i * Math.PI) / 128), y * Math.sin((i * Math.PI) / 128), 0).add(origin),
+    )
+  }
+  let points = o.points.filter(Boolean).map((p) => vec(p).add(origin))
+  if (o.smooth && points.length > 2) points = new CatmullRomCurve3(points).getPoints(points.length * 16)
+  else if (o.points.some((p) => p.length >= 7)) {
+    points = points.flatMap((p, i) => {
+      const a = o.points[i],
+        prev = points[i - 1]
+      if (!i || a.length < 7) return [p]
+      const controls = a.length >= 9 ? [a.slice(3, 6), a.slice(6)] : [a.slice(3, 5), a.slice(5)]
+      return new CubicBezierCurve3(
+        prev,
+        prev.clone().add(vec(controls[0])),
+        p.clone().add(vec(controls[1])),
+        p,
+      )
+        .getPoints(24)
+        .slice(1)
+    })
+  }
+  return points
+}
+export function prepare(score) {
+  const list = [...score.objects.values()]
+  score.triggers = list.filter((o) => o.type === 'trigger')
+  score.curves = list.filter((o) => o.type === 'curve')
+  for (const o of score.curves) {
+    o.path = path(o)
+    let length = 0
+    if (o.resize) {
+      o.baseSize ??= ['x', 'y'].map((k) => {
+        let min = Infinity,
+          max = -Infinity
+        for (const p of o.path) {
+          min = Math.min(min, p[k])
+          max = Math.max(max, p[k])
+        }
+        return max - min || 1
+      })
+      for (const p of o.path) {
+        p.x = o.pos[0] + ((p.x - o.pos[0]) * o.resize[0]) / o.baseSize[0]
+        p.y = o.pos[1] + ((p.y - o.pos[1]) * o.resize[1]) / o.baseSize[1]
+      }
+    }
+    o.dist = o.path.map((p, i) => (i ? (length += p.distanceTo(o.path[i - 1])) : 0))
+    if (o.ellipse || o.equation) {
+      if (o.ellipse) length = Math.PI * Math.SQRT2 * Math.hypot(...o.ellipse)
+      o.dist = o.path.map((_, i) => (length * i) / (o.path.length - 1))
+    }
+    o.bounds = ['x', 'y', 'z'].flatMap((k) =>
+      o.path.reduce(
+        ([min, max], p) => [Math.min(min, p[k]), Math.max(max, p[k])],
+        [Infinity, -Infinity],
+      ),
+    )
+    o.length = length
+  }
+  score.cursors = list.filter((o) => o.type === 'cursor')
+  for (const c of score.cursors) {
+    const curve = (c.track = score.objects.get(c.curve))
+    c.hits = []
+    if (!curve?.length) {
+      schedule(c)
+      continue
+    }
+    const mode = c.boundssourcemode?.[0] ?? (c.boundssource ? 3 : 1)
+    c.bounds =
+      mode === 3 && c.boundssource
+        ? c.boundssource
+        : curve.bounds.map(
+            (v, i) => v + (mode === 1 ? ((i % 2 ? 1 : -1) * (i < 4 ? c.width : c.depth)) / 2 : 0),
+          )
+    if (c.fire === 'none') {
+      schedule(c)
+      continue
+    }
+    for (const t of score.triggers) {
+      const [x, y, z] = t.pos,
+        B = curve.bounds,
+        r = Math.hypot(c.width, c.depth) / 2
+      if (x < B[0] - r || x > B[1] + r || y < B[2] - r || y > B[3] + r || z < B[4] - r || z > B[5] + r)
+        continue
+      if (c.fire === 'group' && t.group !== c.group) continue
+      const target = vec(t.pos)
+      for (let i = 1; i < curve.path.length; i++) {
+        const a = curve.path[i - 1],
+          b = curve.path[i]
+        const delta = b.clone().sub(a),
+          v = target.clone().sub(a)
+        const u = v.dot(delta) / delta.lengthSq()
+        if (!(u >= 0 && u <= 1)) continue
+        const d = v.addScaledVector(delta, -u)
+        if (Math.abs(d.z) > c.depth / 2 || Math.hypot(d.x, d.y) > c.width / 2) continue
+        const at = (curve.dist[i - 1] + (curve.dist[i] - curve.dist[i - 1]) * u) / curve.length
+        if (!c.hits.some((h) => h.t === t && Math.abs(h.at - at) < 1e-6)) c.hits.push({ at, t })
+      }
+    }
+    schedule(c)
+  }
+  return score
+}
+export function position(c, time) {
+  const curve = c.track
+  if (!curve?.length || !c.duration) return { point: vec(c.pos), normal: new Vector3(0, 1, 0) }
+  const state = phase(c, time)
+  const d = curve.length * state.fraction
+  let i = 1,
+    hi = curve.path.length - 1
+  while (i < hi) {
+    const mid = (i + hi) >> 1
+    if (curve.dist[mid] < d) i = mid + 1
+    else hi = mid
+  }
+  const a = curve.path[i - 1],
+    b = curve.path[i]
+  const point = a.clone().lerp(b, (d - curve.dist[i - 1]) / (curve.dist[i] - curve.dist[i - 1] || 1))
+  const normal = new Vector3(a.y - b.y, b.x - a.x, 0).normalize()
+  if (!normal.lengthSq()) normal.y = 1
+  return { point, normal, ...state }
+}

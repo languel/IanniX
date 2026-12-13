@@ -1,0 +1,339 @@
+import { sampleCurve } from './expressions.js'
+import { glyphs } from './glyphs.js'
+import { getQuickJS, shouldInterruptAfterDeadline } from 'quickjs-emscripten'
+
+// Only a JSON command list crosses the score VM boundary.
+export async function createSession(
+  library,
+  source,
+  values = {},
+  seed = Math.floor(Math.random() * 4294967296),
+) {
+  const vm = (await getQuickJS()).newContext()
+  vm.runtime.setMemoryLimit(48 * 1024 * 1024)
+
+  function evaluate(code) {
+    vm.runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + 2500))
+    const result = vm.evalCode(code)
+    if (result.error) throw new Error(result.error.consume((e) => vm.dump(e)).message)
+    return result.value.consume((v) => vm.getString(v))
+  }
+  try {
+    const raw = evaluate(`
+ var mouseX=0,mouseY=0;
+ const __ix={commands:[],parameters:[],overrides:${JSON.stringify(values)},mixer:'',ids:new Set(),props:new Map()};
+ Math.random=(()=>{let seed=${seed >>> 0};return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}})()
+ const iannix= {
+ execute(s){
+ const line=String(s).trim()
+ if(!line)return
+ const [name,target,...args]=line.split(/\\s+/)
+ const cmd=name.toLowerCase()
+ let id=target==='current'?__ix.current:target
+ if(cmd==='clear'){__ix.ids.clear();__ix.props.clear();__ix.max=0}
+ if(cmd==='add'){
+ id=Number.isFinite(+args[0])?+args[0]:(__ix.max||0)+1
+ __ix.ids.add(id);__ix.max=Math.max(__ix.max||0,id);__ix.current=id
+ __ix.commands.push('add '+target+' '+id)
+ return id
+ }
+ if(cmd==='remove'){
+ __ix.ids.delete(+id)
+ if(+id===__ix.max)__ix.max=Math.max(0,...__ix.ids)
+ }
+ const key=cmd+' '+id
+ if(cmd.startsWith('set')){
+ if(!args.length)return __ix.props.get(key)
+ __ix.props.set(key,args.length===1&&Number.isFinite(+args[0])?+args[0]:args.join(' '))
+ }
+ __ix.commands.push(line)
+ return __ix.props.get(key)
+ },
+ ask(category,label,key,value){
+ __ix.parameters.push({category,label,key,value});
+ globalThis[key]=Object.hasOwn(__ix.overrides,key)?__ix.overrides[key]:value;
+ },
+ meta(){}, restoreMixer(s){__ix.mixer=String(s)}
+ };
+ var nx=iannix;
+ ${library}
+ ${source}
+ for(const fn of [typeof askUserForParameters==='function'?'askUserForParameters':'onConfigure',typeof makeWithScript==='function'?'makeWithScript':'onCreate','madeThroughGUI','madeThroughInterfaces','alterateWithScript']){
+ if(typeof globalThis[fn]==='function') globalThis[fn]()
+ }
+ JSON.stringify({commands:__ix.commands.splice(0),parameters:__ix.parameters,mixer:__ix.mixer})`)
+    const result = JSON.parse(raw)
+    if (!Array.isArray(result.commands) || result.commands.length > 100000)
+      throw Error('Invalid command list')
+    return {
+      ...result,
+      score: parse(result.commands),
+      incoming(args) {
+        return JSON.parse(
+          evaluate(`
+ if(typeof onIncomingMessage==='function')onIncomingMessage(...${JSON.stringify(args)})
+ else if(typeof onMessage==='function')onMessage(...${JSON.stringify(args)})
+ JSON.stringify(__ix.commands.splice(0))`),
+        )
+      },
+      dispose() {
+        vm.dispose()
+      },
+    }
+  } catch (e) {
+    vm.dispose()
+    throw e
+  }
+}
+export async function execute(...args) {
+  const session = await createSession(...args)
+  try {
+    const { commands, parameters, mixer, score } = session
+    return { commands, parameters, mixer, score }
+  } finally {
+    session.dispose()
+  }
+}
+
+const triple = ([x = 0, y = 0, z = 0]) => [x, y, z].map(Number)
+export function parse(commands, existing) {
+  const objects = existing?.objects ?? new Map(),
+    warnings = new Set(existing?.warnings),
+    colors = existing?.colors ?? new Map(),
+    groups = existing?.groups ?? new Map()
+  const view = existing?.view ?? { zoom: 100, center: [0, 0, 0], rotate: [0, 0, 0], speed: 1 }
+  let background = existing?.background,
+    current = objects.get(existing?.current),
+    lastCurve = existing?.lastCurve,
+    next = existing?.next ?? 1
+  for (const line of commands) {
+    const [name, target, ...args] = line.trim().split(/\s+/),
+      cmd = name.toLowerCase(),
+      nums = args.map(Number)
+    if (cmd === 'clear') {
+      objects.clear()
+      next = 1
+      current = lastCurve = undefined
+      continue
+    }
+    if (
+      (cmd === 'zoom' && args.length === 1) ||
+      (['rotate', 'center'].includes(cmd) && args.length === 3)
+    ) {
+      const group = groups.get(target) ?? {}
+      group[cmd] = cmd === 'zoom' ? nums[0] : triple(nums)
+      groups.set(target, group)
+      continue
+    }
+    if (cmd === 'zoom' || cmd === 'speed') {
+      view[cmd] = Number(target)
+      continue
+    }
+    if (cmd === 'center' || cmd === 'rotate') {
+      view[cmd] = triple([target, ...args])
+      continue
+    }
+    if (cmd === 'registercolor') {
+      colors.set(target, nums)
+      continue
+    }
+    if (cmd === 'registertexture' && target === 'background') {
+      background = { box: nums.slice(0, 4), file: args.slice(4).join(' ') }
+      continue
+    }
+    if (cmd === 'log') continue
+    if (cmd === 'add') {
+      while (objects.has(String(next))) next++
+      const id = !args[0] || args[0] === 'auto' ? String(next++) : args[0]
+      current = {
+        id,
+        type: target.toLowerCase(),
+        pos: [0, 0, 0],
+        points: [[0, 0, 0]],
+        params: {},
+        speed: 1,
+        factor: 1,
+        width: 1,
+        depth: 0.5,
+        size: 1,
+        active: true,
+        pattern: [1, 0],
+      }
+      if (current.type === 'curve') lastCurve = id
+      objects.set(id, current)
+      next = Math.max(+id + 1, next)
+      continue
+    }
+    const obj = target === 'current' ? current : objects.get(target)
+    const targets = obj
+      ? [obj]
+      : [...objects.values()].filter((o) => o.group === target || target === 'all')
+    if (!targets.length) warnings.add(name + ' ' + target)
+    for (const o of targets) {
+      switch (cmd) {
+        case 'remove':
+          objects.delete(o.id)
+          break
+        case 'setid': {
+          const id = args[0]
+          if (objects.has(id)) break
+          objects.delete(o.id)
+          for (const c of objects.values()) if (c.curve === o.id) c.curve = id
+          if (lastCurve === o.id) lastCurve = id
+          o.id = id
+          objects.set(id, o)
+          break
+        }
+        case 'setmute':
+        case 'setsolo':
+          o[cmd.slice(3)] = !!nums[0]
+          break
+        case 'setposx':
+        case 'setposy':
+        case 'setposz':
+          o.pos['xyz'.indexOf(cmd.at(-1))] = nums[0]
+          break
+        case 'settranslate':
+          o.pos = o.pos.map((v, i) => v + (nums[i] || 0))
+          break
+        case 'setresize':
+          o.resize = nums.slice(0, 2)
+          break
+        case 'setresizef':
+          o.scale = nums[0]
+          break
+        case 'setlength':
+          o.fixedLength = nums[0]
+          break
+        case 'setmessageinterval':
+          o.interval = nums[0]
+          break
+        case 'setequationparamlist':
+          nums.forEach((n, i) => (o.params['k' + i] = n))
+          break
+        case 'removepointat':
+          o.points.splice(nums[0], 1)
+          break
+        case 'setpointxat':
+        case 'setpointyat':
+        case 'setpointzat':
+          if (o.points[nums[0]]) o.points[nums[0]]['xyz'.indexOf(cmd[8])] = nums[1]
+          break
+        case 'translatepoint':
+        case 'translatepoints':
+          o.points.forEach((p, i) => {
+            const single = cmd === 'translatepoint'
+            if (!single || i === nums[0])
+              for (let j = 0; j < 3; j++) p[j] = (p[j] || 0) + (nums[j + Number(single)] || 0)
+          })
+          break
+        case 'setpos':
+          o.pos = triple(nums)
+          break
+        case 'setgroup':
+          o.group = args.join(' ')
+          break
+        case 'setlabel':
+          o.label = args.join(' ')
+          break
+        case 'setcurve':
+          o.curve = args[0] === 'lastCurve' ? lastCurve : args[0]
+          break
+        case 'setfire':
+          o.fire = args[0]
+          break
+        case 'setactive':
+          o.active = !!nums[0]
+          break
+        case 'setpointat':
+        case 'setsmoothpointat':
+          if (nums[0] >= 0 && nums[0] < 65536)
+            o.points[nums[0]] =
+              nums.length === 7 ? [nums[1], nums[2], 0, ...nums.slice(3)] : nums.slice(1)
+          o.smooth = cmd === 'setsmoothpointat'
+          break
+        case 'setpointstxt':
+          o.text = args.slice(2).join(' ')
+          if (typeof OffscreenCanvas !== 'undefined') o.points = glyphs(o.text, args[1], nums[0])
+          else warnings.add('Text outlines need a browser')
+          break
+        case 'setpointslines':
+          o.points = args.slice(1).map((p) => p.split(',').map(Number))
+          break
+        case 'setpointsellipse':
+          o.ellipse = nums
+          break
+        case 'setequation':
+          o.equation = args.slice(1).join(' ')
+          o.polar = args[0] === 'polar'
+          break
+        case 'setequationparam':
+          o.params[args[0]] = nums[1]
+          break
+        case 'setequationnbpoints':
+          o.samples = nums[0]
+          break
+        case 'setspeed':
+          o.auto = args[0].startsWith('auto')
+          o.speed = nums.at(-1)
+          break
+        case 'setspeedf':
+          o.factor = nums[0]
+          break
+        case 'setpattern':
+          o.pattern = nums.slice(2)
+          o.easing = nums[0]
+          break
+        case 'setwidth':
+        case 'setdepth':
+        case 'setsize':
+        case 'settriggeroff':
+          o[cmd.slice(3)] = nums[0]
+          break
+        case 'setcoloractivehue':
+        case 'setcolorhue':
+          o.hue = nums
+          delete o.color
+          break
+        case 'setcolor':
+        case 'setcoloractive':
+        case 'setcolorinactive':
+          o[cmd === 'setcolorinactive' ? 'inactive' : 'color'] =
+            colors.get(args[0]) ?? (nums.every(Number.isFinite) ? nums : undefined)
+          break
+        case 'setboundssource':
+        case 'setboundstarget':
+        case 'setboundssourcemode':
+        case 'setoffset':
+          o[cmd.slice(3)] = nums
+          break
+        case 'settextureinactive':
+          o.inactiveTexture = args[0]
+          break
+        case 'settextureactive':
+        case 'settexture':
+          o.texture = args[0]
+          break
+        case 'setmessage':
+          o.message = args.join(' ')
+          break
+        default:
+          warnings.add(name)
+      }
+    }
+  }
+  for (const o of objects.values()) {
+    if (o.equation) sampleCurve(o)
+  }
+  return {
+    objects,
+    view,
+    background,
+    warnings: [...warnings],
+    current: current?.id,
+    lastCurve,
+    next,
+    colors,
+    groups,
+  }
+}
