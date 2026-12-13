@@ -1,23 +1,11 @@
 import { rgba, hex, rgb } from './colors.js'
 import { ask } from './ui.js'
-import {
-  CircleDot,
-  Spline,
-  FlagTriangleRight,
-  Copy,
-  Trash2,
-  Eye,
-  EyeOff,
-  Plus,
-  Minus,
-  Focus,
-  Search,
-} from 'lucide'
+import { Copy, Trash2, Eye, EyeOff, Plus, Minus, Focus, Search } from 'lucide'
 import { el, button, row, field, $, report } from './ui.js'
 import { defaults } from './messages.js'
 import { pointCommand } from './editing.js'
 
-const glyph = { curve: Spline, cursor: FlagTriangleRight, trigger: CircleDot }
+import { objects as glyph } from './score-icons.js'
 const title = (s) => s[0].toUpperCase() + s.slice(1)
 const openSections = new Map()
 function section(panel, name, expanded = true) {
@@ -191,7 +179,7 @@ function curve(panel, o, set, edit) {
 }
 let filter = ''
 const closed = new Set()
-function outliner(score, selection, select, edit, allowed) {
+function outliner(score, selection, select, edit, mirrorToggle) {
   const panel = $('Objects')
   const y = panel.scrollTop
   panel.replaceChildren()
@@ -202,16 +190,7 @@ function outliner(score, selection, select, edit, allowed) {
   search.value = filter
   search.setAttribute('aria-label', 'Filter objects')
   for (const type of ['trigger', 'curve', 'cursor']) {
-    const b = button(
-      bar,
-      'Allow ' + type + ' selection',
-      () => {
-        allowed[type] = !allowed[type]
-        b.classList.toggle('on', allowed[type])
-      },
-      glyph[type],
-    )
-    b.classList.toggle('on', allowed[type])
+    mirrorToggle(type, button(bar, 'Allow ' + type + ' selection', null, glyph[type]))
   }
   const list = el(panel, 'div')
   list.id = 'list'
@@ -303,7 +282,7 @@ export function inspector({
   remove,
   cloneSelection,
   load,
-  allowed,
+  mirrorToggle,
   render,
 }) {
   const info = $('Infos')
@@ -370,7 +349,7 @@ export function inspector({
       if (o.type === 'cursor') cursor(info, o, set, score)
       if (o.type === 'curve') curve(info, o, set, edit)
       if (o.type === 'trigger') {
-        button(heading, 'Fire trigger', () => fire(o), CircleDot)
+        button(heading, 'Fire trigger', () => fire(o), glyph.trigger)
         field(group, 'Duration', o.triggeroff ?? 1, (v) => set('triggerOff', v))
         const names = {
           '': 'None',
@@ -426,13 +405,11 @@ export function inspector({
     ['snapX', 'Snap X'],
     ['snapY', 'Snap Y'],
   ]) {
-    const settings = key === 'labels' ? render.settings : allowed
-    const box = field(view, name, '', () => (settings[key] = box.checked), 'checkbox')
-    box.checked = settings[key]
+    mirrorToggle(key, field(view, name, '', null, 'checkbox'))
   }
   resources(info, score, render, edit)
   info.scrollTop = oldY
-  outliner(score, selection, select, edit, allowed)
+  outliner(score, selection, select, edit, mirrorToggle)
 }
 function paint(parent, label, values, change) {
   const picker = field(parent, label, hex(values), (v) => change([...rgb(v), values[3] ?? 255]), 'color')

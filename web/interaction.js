@@ -8,11 +8,8 @@ export function interaction(canvas, render, read, select, edit, selection, allow
   let drag
   function coords(e) {
     const p = render.mouse(e.clientX, e.clientY)
-    const { snap } = read()
-    if (snap) {
-      if (allowed.snapX) p.x = Math.round(p.x)
-      if (allowed.snapY) p.y = Math.round(p.y)
-    }
+    if (allowed.snapX) p.x = Math.round(p.x)
+    if (allowed.snapY) p.y = Math.round(p.y)
     return [p.x, p.y].map((v) => +v.toFixed(5))
   }
   function cancel() {

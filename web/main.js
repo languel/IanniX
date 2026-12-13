@@ -5,24 +5,27 @@ import { library } from './library.js'
 import { inspector } from './inspector.js'
 import { interaction } from './interaction.js'
 import { duplicate, withCursors, timeline } from './editing.js'
-import { ChartNoAxesGantt } from 'lucide'
+import {
+  objects,
+  curveIcon,
+  addReader,
+  timelineIcon,
+  filterIcon,
+  playSelected,
+  labelsIcon,
+  snapIcon,
+} from './score-icons.js'
 import { connectMidi } from './midi.js'
 import { Messages } from './messages.js'
 import { network } from './network.js'
 import {
   MousePointer2,
-  CircleDot,
-  Circle,
-  Spline,
-  PenLine,
-  Sigma,
   Play,
   Pause,
   SkipBack,
   Volume2,
   VolumeX,
   Grid2x2,
-  Magnet,
   Lock,
   Maximize,
   CodeXml,
@@ -37,12 +40,9 @@ import {
   Shapes,
   Settings2,
   FileMusic,
-  FlagTriangleRight,
   Undo2,
   Redo2,
-  Scan,
   ScanSearch,
-  Activity,
 } from 'lucide'
 import { createRenderer } from './render.js'
 import { prepare } from './engine.js'
@@ -78,7 +78,7 @@ const history = [],
   redo = [],
   logs = []
 const selection = new Set()
-const allowed = { snapX: true, snapY: true, trigger: true, curve: true, cursor: true }
+const allowed = { snapX: false, snapY: false, trigger: true, curve: true, cursor: true }
 let editor
 const show = tabs(
   $('tabs'),
@@ -471,7 +471,7 @@ function refresh(parameters) {
     remove,
     cloneSelection,
     load,
-    allowed,
+    mirrorToggle,
     render,
   })
 }
@@ -515,13 +515,11 @@ function setTool(name) {
   for (const [key, b] of tools) b.classList.toggle('on', key === name)
   canvas.style.cursor = name === 'Select' ? 'default' : 'crosshair'
 }
+const curveNames = ['Circle', 'Smooth curve', 'Straight curve', 'Equation']
 for (const [name, glyph] of [
   ['Select', MousePointer2],
-  ['Trigger', CircleDot],
-  ['Circle', Circle],
-  ['Smooth curve', Spline],
-  ['Straight curve', PenLine],
-  ['Equation', Sigma],
+  ['Trigger', objects.trigger],
+  ...curveNames.map((name) => [name, curveIcon(name, true)]),
 ]) {
   tools.set(
     name,
@@ -545,39 +543,74 @@ function toggle(group, name, glyph, on = false, callback) {
   b.setAttribute('aria-pressed', on)
   return b
 }
-const auto = toggle('tools', 'Include cursor with new curves', Activity, true)
+function drawCurveTools(on) {
+  for (const name of curveNames) {
+    const b = tools.get(name)
+    icon(b, curveIcon(name, on))
+    b.title = name + (on ? ' with cursor' : ' without cursor')
+  }
+}
+const auto = toggle('readers', 'Include cursor with new curves', objects.cursor, true, drawCurveTools)
+drawCurveTools(true)
 function addCursor() {
   const ids = [...selection].filter((id) => score.objects.get(id)?.type === 'curve')
   if (!ids.length) return report('Select a curve first')
   edit(ids.flatMap((id) => ['add cursor auto', 'setCurve current ' + id, 'setPattern current 0 0 1']))
 }
-button($('tools'), 'Add cursor to selected curve', addCursor, FlagTriangleRight)
+button($('readers'), 'Add cursor to selected curve', addCursor, addReader)
 button(
-  $('tools'),
+  $('readers'),
   'Add timeline',
   () => {
     setTool('Select')
     const { commands, ids } = timeline(score)
     edit(commands, ids)
   },
-  ChartNoAxesGantt,
+  timelineIcon,
 )
-button($('view'), 'Frame score or selection', () => render.fit(time, selection), ScanSearch)
-const solo = toggle('view', 'Play selected objects only', Scan)
+const solo = toggle('filters', 'Play selected objects only', playSelected)
+// Toolbar and inspector edit the same flags. Reflect changes without
+// rebuilding the outliner or disturbing an active search.
+const switches = new Map()
+function sharedToggle(group, key, name, glyph, settings = allowed) {
+  const control = toggle(group, name, glyph, settings[key], (on) => {
+    settings[key] = on
+    const mirror = switches.get(key).mirror
+    if (mirror?.type === 'checkbox') mirror.checked = on
+    else mirror?.setAttribute('aria-pressed', on)
+  })
+  switches.set(key, { control })
+}
+function mirrorToggle(key, element) {
+  const item = switches.get(key)
+  item.mirror = element
+  const on = item.control.getAttribute('aria-pressed') === 'true'
+  if (element.type === 'checkbox') {
+    element.checked = on
+    element.onchange = () => item.control.click()
+  } else {
+    element.setAttribute('aria-pressed', on)
+    element.onclick = () => item.control.click()
+  }
+}
+for (const type of ['trigger', 'curve', 'cursor'])
+  sharedToggle('filters', type, 'Allow ' + type + ' selection', filterIcon(type))
 const lock = toggle('view', 'Lock positions', Lock)
-const snap = toggle('view', 'Snap to grid', Magnet)
+sharedToggle('view', 'labels', 'Show object labels', labelsIcon, render.settings)
+for (const axis of ['X', 'Y']) sharedToggle('view', 'snap' + axis, 'Snap ' + axis, snapIcon(axis))
 toggle('view', 'Grid', Grid2x2, true, (on) => {
   render.settings.grid = on
   rebuild()
 })
+button($('view'), 'Frame score or selection', () => render.fit(time, selection), ScanSearch)
 function undo() {
   if (history.length) load(history.at(-1), 'undo')
 }
 function forward() {
   if (redo.length) load(redo.at(-1), 'redo')
 }
-button($('view'), 'Undo', undo, Undo2)
-button($('view'), 'Redo', forward, Redo2)
+button($('history'), 'Undo', undo, Undo2)
+button($('history'), 'Redo', forward, Redo2)
 button(
   $('windows'),
   'Fullscreen',
@@ -635,6 +668,7 @@ for (const id of ['timer', 'help']) {
   close.onclick = () => $(id).close()
 }
 $('timerValue').onclick = () => $('timer').close()
+el($('windows'), 'i')
 const theme = button($('windows'), 'Switch theme', () => applyTheme(!render.settings.dark), Sun)
 function applyTheme(dark) {
   render.settings.dark = dark
@@ -659,7 +693,6 @@ const interactions = interaction(
     time,
     tool,
     lock: lock.classList.contains('on'),
-    snap: snap.classList.contains('on'),
     auto: auto.classList.contains('on'),
   }),
   select,
@@ -685,7 +718,7 @@ window.onkeydown = (e) => {
         s: () => files.save(e.shiftKey),
         o: () => $('file').click(),
         c: e.shiftKey ? addCursor : copy,
-        a: () => select([...score.objects.keys()]),
+        a: () => select([...score.objects.values()].filter((o) => allowed[o.type]).map((o) => o.id)),
         v: paste,
         d: cloneSelection,
         x: () => {
